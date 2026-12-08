@@ -67,6 +67,8 @@ function validateUatScore(body) {
     if (!a || typeof a !== 'object') fail(`${at} must be an object.`);
     if (!isInt(a.attempt_no, 1, 1000)) fail(`${at}.attempt_no must be a positive integer.`);
     if (!PASSPHRASE.test(a.passphrase || '')) fail(`${at}.passphrase must be 1 to 32 letters.`);
+    // Roblox's JSONEncode cannot write null, so a missing password_hmac means null.
+    if (a.password_hmac === undefined) a.password_hmac = null;
     if (a.password_hmac !== null && !/^[0-9a-f]{64}$/.test(a.password_hmac || '')) {
       fail(`${at}.password_hmac must be a 64-character hex digest, or null when no password was sent.`);
     }

@@ -6,3 +6,4 @@ api/var/
 *.db-shm
 coverage/
 .DS_Store
+sourcemap.json

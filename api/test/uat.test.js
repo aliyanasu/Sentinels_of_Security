@@ -64,6 +64,15 @@ describe('POST /uat/score', () => {
     expect(ctx.db.prepare('SELECT outcome FROM session').get().outcome).toBe('breached');
   });
 
+  test('a missing password_hmac is stored as null (Roblox JSONEncode drops nil fields)', async () => {
+    const attempt = attemptFrom(failAllResult(), 1, true);
+    delete attempt.password_hmac;
+    attempt.waves.forEach((w) => delete w.cracked_by);
+    const res = await post('/uat/score', sessionRecord([attempt]));
+    expect(res.status).toBe(201);
+    expect(ctx.db.prepare('SELECT password_hmac FROM attempt').get().password_hmac).toBeNull();
+  });
+
   test('repeat sessions reuse the participant, and repeated passwords match by HMAC', async () => {
     const r = (await post('/analyze', { password: 'Froggy!23', passphrase: 'froggy' })).body;
     await post('/uat/score', sessionRecord([attemptFrom(r, 1)]));

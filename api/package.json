@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node src/server.js",
     "test": "jest",
-    "build:wordlists": "node scripts/build-wordlists.js"
+    "build:wordlists": "node scripts/build-wordlists.js",
+    "build:roblox": "node scripts/export-passphrases-luau.js",
+    "roblox:secret": "node scripts/print-roblox-secret.js"
   },
   "engines": {
     "node": ">=20"
