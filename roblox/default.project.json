@@ -1,0 +1,23 @@
+{
+  "name": "SentinelsOfSecurity",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "SoSShared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "SoSServer": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "SoSClient": {
+          "$path": "src/client"
+        }
+      }
+    }
+  }
+}

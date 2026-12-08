@@ -5,7 +5,7 @@ A Roblox serious game that teaches password security through consequence. The pl
 This repository holds:
 
 - `api/`: the **Security API** (Node.js, Express, SQLite). It scores a password, runs the three attack waves and stores anonymised evaluation data.
-- `roblox/`: the game scripts (coming next).
+- `roblox/`: the Roblox scripts that call the API, plus the live strength meter. **Setup steps: [`roblox/README.md`](roblox/README.md).**
 
 ## Security API
 
@@ -142,11 +142,16 @@ These rules live in the Roblox server script, not the API:
 }
 ```
 
-`age_group` and `education_level` are optional. The session outcome is worked out from the last attempt.
+`age_group` and `education_level` are optional. A missing `password_hmac` or `cracked_by` is read as `null`, because Roblox's `JSONEncode` cannot write `null`. The session outcome is worked out from the last attempt.
 
 ### Database
 
 SQLite, five tables (`api/src/db.js`): `participant`, `session`, `attempt`, `wave_result` and `uat_score`. Pre-test and post-test scores go in `uat_score`, one row per participant, imported from the questionnaires. Open `api/var/sos.db` with DB Browser for SQLite to inspect it.
+
+### Helper scripts
+
+- `npm run build:roblox` copies `data/passphrases.txt` into `roblox/src/server/Passphrases.luau`.
+- `npm run roblox:secret` prints the API key in the forms Roblox's Secrets Store needs (see `roblox/README.md`, step 5).
 
 ### Word lists
 
