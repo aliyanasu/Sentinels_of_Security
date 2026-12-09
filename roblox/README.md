@@ -1,10 +1,10 @@
-# Roblox scripts: the core game loop
+# Roblox scripts: the planet, the capsule hunt and the vault mission
 
-These scripts run the vault mission from start to finish: the participant code, the mission briefing, building a password around a passphrase in 60 seconds, the three attack waves playing **one at a time** against a vault in the world, the Secured, Damaged or Breached outcome, and the debrief. They send the password to the Security API once, and save each play session for the UAT. They also include the **live strength meter**, which works on the player's device without calling the API.
+These scripts run the mission from start to finish: the participant code, the mission briefing, **the capsule hunt on a tiny planet** (Stage 1), building a password around a passphrase in 60 seconds, the three attack waves playing **one at a time** against the vault, the Secured, Damaged or Breached outcome, and the debrief. They send the password to the Security API once, and save each play session for the UAT. They also include the **live strength meter**, which works on the player's device without calling the API.
 
-Everything is built in code when you press Play, including a simple greybox vault, so there is nothing to place by hand.
+Everything is built in code when you press Play, including the whole planet, the 10 capsules and the vault, so there is nothing to place by hand.
 
-> **Already set up the API connection last time?** You only need to add the two new scripts and paste over the changed ones. Jump to [Updating from the test screen](#updating-from-the-test-screen).
+> **Already set up the core loop last time (PR 3)?** You only need to add the six new scripts and paste over four changed ones. Jump to [Updating to Stage 1: the planet and the hunt](#updating-to-stage-1-the-planet-and-the-hunt).
 
 You will do this once, in about 20 minutes:
 
@@ -25,13 +25,19 @@ After that, each time you come back you only repeat steps 1, 2 and 4 (see [Every
 |---|---|---|
 | `src/shared/Strength.luau` | ModuleScript named **Strength** | ReplicatedStorage > Folder **SoSShared** |
 | `src/shared/Mission.luau` | ModuleScript named **Mission** | ReplicatedStorage > Folder **SoSShared** |
+| `src/shared/PlanetInfo.luau` | ModuleScript named **PlanetInfo** | ReplicatedStorage > Folder **SoSShared** |
+| `src/shared/Tuning.luau` | ModuleScript named **Tuning** | ReplicatedStorage > Folder **SoSShared** |
 | `src/server/Config.luau` | ModuleScript named **Config** | ServerScriptService > Folder **SoSServer** |
 | `src/server/SecurityApi.luau` | ModuleScript named **SecurityApi** | ServerScriptService > Folder **SoSServer** |
 | `src/server/Passphrases.luau` | ModuleScript named **Passphrases** | ServerScriptService > Folder **SoSServer** |
+| `src/server/Planet.luau` | ModuleScript named **Planet** | ServerScriptService > Folder **SoSServer** |
 | `src/server/VaultWorld.luau` | ModuleScript named **VaultWorld** | ServerScriptService > Folder **SoSServer** |
 | `src/server/VaultService.server.luau` | **Script** named **VaultService** | ServerScriptService > Folder **SoSServer** |
+| `src/server/HuntService.server.luau` | **Script** named **HuntService** | ServerScriptService > Folder **SoSServer** |
 | `src/server/ConnectionTest.server.luau` | **Script** named **ConnectionTest** | ServerScriptService > Folder **SoSServer** |
 | `src/client/VaultUI.client.luau` | **LocalScript** named **VaultUI** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
+| `src/client/Movement.client.luau` | **LocalScript** named **Movement** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
+| `src/client/HuntHUD.client.luau` | **LocalScript** named **HuntHUD** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `default.project.json` | Rojo project file (only if you use Rojo) | not copied |
 | `tests/strength.spec.luau`, `tests/mission.spec.luau` | Tests for Strength and Mission, run outside Roblox | not copied |
 
@@ -41,13 +47,19 @@ What each one does:
 
 - **Strength**: the entropy maths (equations 1 and 2), the strength label, the password rules and the "fail all waves" result. Both the server and the meter use it.
 - **Mission**: the words the game shows about the attacks: what each wave does, why a wave got in, how many capsules are left after each wave, the outcome titles and the debrief tips.
-- **Config**: the tunnel address, the wave timings and where the vault stands. **This is the only file you edit.**
+- **PlanetInfo**: the names of the zones and the 10 capsules, and the short device messages ("Capsule found! 3 / 10"). Rename anything here.
+- **Tuning**: every number for how the Sentinel moves: speed, jump, dash, jump-dash. It is in ReplicatedStorage because movement runs on the player's device.
+- **Config**: the tunnel address, the wave timings, the planet size and the hunt settings. **The main file you edit.**
 - **SecurityApi**: sends requests to the API (`/health`, `/analyze`, `/uat/score`) with the API key, and retries once if the network fails.
 - **Passphrases**: the same 1,024 words as `api/data/passphrases.txt`. It is generated, so don't edit it by hand (run `npm run build:roblox` in `api/` after changing the .txt file).
-- **VaultWorld**: builds the greybox Data Vault in the Workspace (shield segments, 10 capsules, an attacker drone) and makes it react to each wave.
+- **Planet**: builds the tiny planet when you press Play: a round floating island with eight zones, stepping-stone paths from the Vault to every zone, the landmarks (the Great Tree, the spaceship, the cliffs and the Sky Islet), and the 10 capsule spots. All from soft, rounded parts in muted colours.
+- **VaultWorld**: builds the Data Vault on top of Vault Hill (a round stone drum with a gold ring, three shield stones and 10 capsule holders), fills the holders as capsules come home, and makes it react to each wave.
+- **HuntService**: the server side of the hunt. It places the 10 capsules, picks one up when the player gets close, slots the carried ones into the Vault, and only lets the vault be locked once all 10 are home.
 - **VaultService**: the server side of the mission. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, then plays the waves one at a time, keeps the attempts, and saves the session.
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
-- **VaultUI**: every mission screen: welcome (participant code), briefing, vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
+- **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
+- **Movement**: the springy movement: quick starts and stops, a higher jump when you hold the button, dash (Shift) and jump-dash (Shift in the air), and putting you back where you stood if you fall off the planet or into the pond.
+- **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
 
@@ -157,18 +169,24 @@ You should end up with this in the Explorer:
 ReplicatedStorage
   SoSShared
     Mission             (ModuleScript)
+    PlanetInfo          (ModuleScript)
     Strength            (ModuleScript)
+    Tuning              (ModuleScript)
 ServerScriptService
   SoSServer
     Config              (ModuleScript)
     ConnectionTest      (Script)
+    HuntService         (Script)
     Passphrases         (ModuleScript)
+    Planet              (ModuleScript)
     SecurityApi         (ModuleScript)
     VaultService        (Script)
     VaultWorld          (ModuleScript)
 StarterPlayer
   StarterPlayerScripts
     SoSClient
+      HuntHUD           (LocalScript)
+      Movement          (LocalScript)
       VaultUI           (LocalScript)
 ```
 
@@ -256,21 +274,59 @@ Your laptop, the API and the tunnel must be running whenever someone plays. If y
 
 ## Playing the mission
 
-When you press Play, a grey Data Vault appears about 40 studs in front of the spawn point, with three blue shield bars above the door and ten glowing capsules on a shelf. Then the screens run in this order:
+### What you should see when you press Play
 
-1. **Welcome.** Type a participant code such as `TEST01` and click **Continue**. This screen is for your study, not the story: the code is how each player's results are stored without their name, and it shows the "never type your real password" warning before anyone types anything. Give each UAT participant their code on paper.
-2. **Mission briefing.** The Sentinel's mission, the three attacks that are coming, and what each one costs (a shield segment and 3 capsules). Click **Lock the vault**: the 60-second timer starts now.
-3. **Vault.** The screen shows the passphrase, for example `"acorn"`, the timer bar and the live meter. Type a password that contains it, such as `Acorn!23`. The **meter moves as you type**, with no network involved. Click **Confirm** or press Enter. If time runs out, whatever is in the box is used.
-4. **The waves.** The camera swings round to the vault and each wave plays on its own, about 9 seconds each:
+1. **Welcome.** A card over a soft, pastel sky. Type a participant code such as `TEST01` and click **Continue**. This screen is for your study, not the story: the code is how each player's results are stored without their name, and it shows the "never type your real password" warning before anyone types anything. Give each UAT participant their code on paper. Your character stands still while a card is up.
+2. **Mission briefing.** The capsules have been scattered, how to move (WASD, Space, Shift to dash), and the three attacks that will come once you lock the Vault. Click **Start the hunt**.
+3. **The hunt.** You stand in the **Landing Meadow**, among flowers, with a round cream-and-navy spaceship parked behind you. Ahead, a path of pale stepping stones leads up **Vault Hill** to the Vault: a round stone drum with a gold ring, ringed by glowing standing stones. In the bottom-left corner the **Sentinel device** says `Capsules 0 / 10`. Each capsule glows gold, bobs and spins, and has a faint column of light above it so you can spot it from far away. The first one is lying in the flowers just ahead and to the right of where you start.
+   - Walk into a capsule to pick it up. A message says **"Capsule found! 1 / 10. Bring them to the Vault."** and the capsule follows you as a little glowing orb.
+   - Walk up to the Vault: every capsule you carry flies into its holder at once, and the planet gets a little more colourful (it starts slightly grey and heals as capsules come home).
+   - At the Vault with nothing to slot in, the device says **"The Vault hums softly. It is waiting for all 10 capsules."**
+   - Fall off the edge of the planet, or step into the pond, and you pop back to where you last stood. Nothing is lost.
+4. **All 10 home.** A card says **All 10 capsules are home!** Click **Lock the vault**: the 60-second timer starts now.
+5. **Vault.** The screen shows the passphrase, for example `"acorn"`, the timer bar and the live meter. Type a password that contains it, such as `Acorn!23`. The **meter moves as you type**, with no network involved. Click **Confirm** or press Enter. If time runs out, whatever is in the box is used.
+6. **The waves.** The camera swings round to the vault and each wave plays on its own, about 9 seconds each:
    - a banner at the top names the attack, says what it does and how fast it guesses, and shows example guesses scrolling past;
-   - the red drone fires at the vault's shield;
+   - the drone fires at the vault's shield bubble;
    - the banner then says **BLOCKED** (with how long cracking would take) or **CRACKED** (with how long it took and why);
-   - a cracked wave breaks a shield bar on the vault and on the status bar at the bottom, and 3 capsules float away.
-5. **Outcome.** **VAULT SECURED** (all three blocked, 10 capsules kept, the shield glows green), **VAULT DAMAGED** (7 or 4 kept) or **VAULT BREACHED** (all 10 lost, the door blows open).
-6. **Debrief.** The passphrase, the strength label from the API, what each wave did, how the first successful attack works in real life, and tips for a stronger password. Click **Try again with a new passphrase** for another attempt, or **Finish mission** to save.
-7. **Mission complete.** The API terminal shows `POST /uat/score 201`, and the Output window shows `[SoS] Session saved for TEST01`.
+   - a cracked wave breaks one of the three shield stones above the door and on the status bar at the bottom, and 3 capsules float out of their holders.
+7. **Outcome.** **VAULT SECURED** (all three blocked, 10 capsules kept, the shield glows green), **VAULT DAMAGED** (7 or 4 kept) or **VAULT BREACHED** (all 10 lost, the door blows open).
+8. **Debrief.** The passphrase, the strength label from the API, what each wave did, how the first successful attack works in real life, and tips for a stronger password. Click **Try again with a new passphrase** for another attempt, or **Finish mission** to save. (In Stage 1, Try again goes straight back to the lock screen with all 10 capsules. Re-hunting the stolen ones comes in Stage 7.)
+9. **Mission complete.** The API terminal shows `POST /uat/score 201`, and the Output window shows `[SoS] Session saved for TEST01`.
 
-Passwords to try (replace `acorn` with your passphrase):
+### How to move
+
+| Move | Keyboard | Gamepad | Mobile |
+|---|---|---|---|
+| Run | WASD or arrow keys | Left stick | Thumbstick |
+| Jump (hold for higher, tap for a short hop) | Space | A | Jump button |
+| Dash: a quick burst, about 4 to 5 body lengths | Shift | X | **Dash** button |
+| Jump-dash: dash in the air to cross a long gap | Space, then Shift | A, then X | Jump, then Dash |
+
+One jump-dash per jump; landing gives it back. Running is springy: you reach full speed almost at once and stop as soon as you let go. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens.
+
+### Where the capsules are
+
+You don't need this to play (the light columns show the way), but it helps when testing. Run up Vault Hill and look around: every zone's landmark is visible from the top.
+
+| # | Capsule | Where | How to reach it in Stage 1 |
+|---|---|---|---|
+| 1 | Meadow Capsule | Landing Meadow | In the flowers, a few steps from where you start |
+| 2 | Stepping Stone Capsule | Glowpond | Hop across the lily pads and stones to the tiny island. One gap is wider: jump, then dash |
+| 3 | Treetop Capsule | Whisper Woods | Climb the spiral of branches around the Great Tree to the top |
+| 4 | Fuzzling Capsule | Whisper Woods | At the Fuzzling camp beside the Great Tree, among four fluffy Fuzzlings |
+| 5 | Cave Capsule | Echo Cave | At the end of the dark tunnel, over the glowing pool |
+| 6 | Mushroom Capsule | Shroom Marsh | Hop up the staircase of giant mushrooms to the high rock |
+| 7 | Waterfall Capsule | Glowpond | Hidden behind the waterfall on the far side of the pond. Follow the sparkles |
+| 8 | Cliff Capsule | Breezy Cliffs | Climb the ledges up the cliff. One long gap needs a **jump-dash** |
+| 9 | Peekaboo Capsule | Shroom Marsh | Behind the biggest mushroom, near the edge of the marsh |
+| 10 | Sky Islet Capsule | Sky Islet | From the top of the cliffs, step into the wind column (the updraft) and float up, then drift onto the floating islet |
+
+Stage 1 is the **greybox**: every capsule sits at its spot with a simple way to reach it. Stage 2 turns each spot into its real challenge (Fuzzlings who want a Glowberry, Batlings in the cave, wind and crumbling rocks on the cliffs, the Peeper, spinning logs) and adds checkpoints, bounce pads and the side challenges.
+
+### Passwords to try
+
+Replace `acorn` with your passphrase:
 
 | Password | What should happen |
 |---|---|
@@ -283,25 +339,45 @@ Passwords to try (replace `acorn` with your passphrase):
 
 Also worth testing: let the timer reach zero with an empty box (the vault is breached without calling the API, and the debrief explains why), and stop the tunnel then click Confirm (you see "Can't reach the vault server" and a Retry button).
 
-### Changing the timings or moving the vault
+### Tuning: size, speed and shortcuts for testing
 
-In **Config**:
+In **Config** (ServerScriptService > SoSServer):
 
-- `WAVE_ATTACK_SECONDS`, `WAVE_RESULT_SECONDS`, `WAVE_INTRO_SECONDS` and `OUTCOME_SECONDS` set how long each part of the wave playback lasts.
-- `VAULT_POSITION` sets where the vault stands. Or, easier: add an anchored **Part** to the Workspace, name it `VaultSpot`, and move and turn it where you want the vault. The vault's door faces the part's front (the side shown by the **Front** surface). The part turns invisible when the game starts.
+- `PLANET_SCALE`: the size of the planet. `1` matches the design doc (about 3 minutes to run straight across). Try `0.6` if it feels too big. Everything moves with it.
+- `REQUIRE_ALL_CAPSULES`: set to `false` to skip the hunt while you test the lock screen: **Start the hunt** then goes straight to the **Lock the vault** card. Set it back to `true` before the UAT.
+- `CAPSULE_PICKUP_RADIUS`, `VAULT_SLOT_RADIUS`: how close you must get to pick up a capsule and to slot them into the Vault.
+- `CAPSULE_BEACONS`: `false` hides the light columns above the capsules (harder to find).
+- `WAVE_ATTACK_SECONDS`, `WAVE_RESULT_SECONDS`, `WAVE_INTRO_SECONDS` and `OUTCOME_SECONDS`: how long each part of the wave playback lasts.
 
-The capsule hunt (Loop 1) is not built yet, so `REQUIRE_ALL_CAPSULES` stays `false` and the vault starts full. When the capsule script exists, it sets the player's `CapsulesCollected` attribute, and you set this to `true`.
+In **Tuning** (ReplicatedStorage > SoSShared): `WALK_SPEED`, `JUMP_VELOCITY`, `DASH_SPEED`, `DASH_TIME`, `DASH_COOLDOWN` and the rest. Each line says what it does. Change a number and press Play again.
 
-## Updating from the test screen
+In **PlanetInfo** (ReplicatedStorage > SoSShared): the zone and capsule names, and the device messages.
 
-If you already followed this guide for the API connection test, do only this (Option A, copy and paste):
+## Updating to Stage 1: the planet and the hunt
 
-1. Add two **new** ModuleScripts, exactly as in the table at the top:
-   - **Mission** in ReplicatedStorage > SoSShared, from `src/shared/Mission.luau`;
-   - **VaultWorld** in ServerScriptService > SoSServer, from `src/server/VaultWorld.luau`.
-2. Paste the new version over these three existing scripts: **Config**, **VaultService** and **VaultUI**.
+If you already set up the core loop (PR 3), you only need this. Your API, tunnel, secret and HTTP setting stay as they are.
+
+**Getting a file's text from GitHub:** open the file on GitHub (in the `roblox/src/...` folders), then click the **Copy raw file** button (two overlapping squares, top right of the file). That copies the whole file, ready to paste into Studio.
+
+1. Add **six new** scripts, exactly as in the table at the top (hover over the folder, click **+**, pick the type, rename it):
+
+   | Name | Type | Folder | File |
+   |---|---|---|---|
+   | **PlanetInfo** | ModuleScript | ReplicatedStorage > SoSShared | `src/shared/PlanetInfo.luau` |
+   | **Tuning** | ModuleScript | ReplicatedStorage > SoSShared | `src/shared/Tuning.luau` |
+   | **Planet** | ModuleScript | ServerScriptService > SoSServer | `src/server/Planet.luau` |
+   | **HuntService** | Script | ServerScriptService > SoSServer | `src/server/HuntService.server.luau` |
+   | **Movement** | LocalScript | StarterPlayer > StarterPlayerScripts > SoSClient | `src/client/Movement.client.luau` |
+   | **HuntHUD** | LocalScript | StarterPlayer > StarterPlayerScripts > SoSClient | `src/client/HuntHUD.client.luau` |
+
+2. Paste the new version over these **four** existing scripts: **Config**, **VaultService**, **VaultWorld** and **VaultUI**.
 3. In **Config**, put your current tunnel address back in `API_BASE_URL` (pasting the new file replaced it).
-4. Press Play.
+4. Check the Explorer matches the tree in [Option A](#option-a-copy-and-paste-easiest-no-extra-tools). Names must match exactly, including capitals, and the type matters: **HuntService** is a Script, **Movement** and **HuntHUD** are LocalScripts.
+5. Press **Play**. See [What you should see when you press Play](#what-you-should-see-when-you-press-play).
+
+You don't need to delete anything from your place. When the game runs, the code removes the template's **Baseplate**, switches off any other **SpawnLocation** so you land in the Landing Meadow, and ignores an old `VaultSpot` part if you made one (you can delete it). Your saved place is not changed by this.
+
+Coming from the even older API test screen? Also add **Mission** (ModuleScript, ReplicatedStorage > SoSShared, `src/shared/Mission.luau`).
 
 With Rojo (Option B), just pull the new files: `rojo serve` picks them up by itself.
 
@@ -324,8 +400,33 @@ The secrets and the HTTP setting stay saved; you don't need to redo step 5.
 | `The API rejected the key` (401) | The secret does not match `API_KEY` in `.env` | Run `npm run roblox:secret` again and re-enter it. If you changed `.env`, restart `npm start` |
 | `HttpError: ...` / `ConnectFail` / `HTTP 502` / `HTTP 530` | Roblox can't reach your laptop | Check both terminal windows are running, and that Config has the **current** tunnel address. Try `/health` in a browser (step 2) |
 | `Number of requests exceeded limit` | More than 500 requests a minute | Should not happen, since there is one request per password. Check nothing is calling the API in a loop |
+| `Infinite yield possible on ... WaitForChild("PlanetInfo")` (or `Tuning`, `StartHunt`, `HuntEvent`, `SoSCapsules`) | A new script is missing, misnamed, in the wrong folder, or the wrong type | Step 1 of [Updating to Stage 1](#updating-to-stage-1-the-planet-and-the-hunt). `StartHunt`, `HuntEvent` and `SoSCapsules` come from **HuntService**, which must be a **Script** |
+| No planet, just sky, and you fall | **Planet** or **HuntService** is missing, or an error stopped it | Look for the first red line in Output: it names the script and line |
+| **Start the hunt** does nothing, or you can't move after it | **VaultUI** is still the old version | Paste the new VaultUI over it |
+| You can move during the welcome screen, or Shift does not dash | **Movement** is missing, or is a Script instead of a LocalScript | Add it as a **LocalScript** in SoSClient |
+| The game feels slow on an older laptop | The full-size planet has about 2,800 parts | Set `PLANET_SCALE = 0.6` in Config |
 
 ## How it works (for Chapter 4)
+
+### Phase 1, the Hunt
+
+```
+Press Play  ──►  Planet (server) builds the island, zones, paths and landmarks
+                 HuntService (server) places the 10 capsules; VaultWorld puts the vault on Vault Hill
+Start the hunt ──► StartHunt (RemoteFunction): capsules reset, player moved to the Landing Meadow
+Every 0.1 s, HuntService checks where the player really is:
+   near a capsule  ──►  picked up: player attributes CapsulesFound / CapsulesCarried, HuntEvent "picked"
+   near the Vault  ──►  carried capsules slot in: CapsulesCollected, VaultWorld fills holders, HuntEvent "slotted"
+   10 home         ──►  HuntEvent "allHome"  ──►  VaultUI offers "Lock the vault"  ──►  OpenVault (below)
+Movement (LocalScript)  springy controller on top of Roblox's controls: dash, jump-dash, coyote time, updrafts, fall reset
+HuntHUD (LocalScript)   capsule counter, messages, bobbing capsules and follow orbs (drawing only)
+```
+
+- **Never trust the client, again.** Pickups are decided on the server from the character's real position, so a player cannot claim a capsule from across the map, and `OpenVault` refuses until the server's `CapsulesCollected` is 10.
+- **The movement runs on the device**, as Roblox intends for a player's own character, so it feels instant. It changes speed, jump and velocity only; it never touches the capsules.
+- **No death, only reset.** Falling off the planet or into the pond returns the player to the last spot they stood on.
+
+### Phase 2, the Lock
 
 ```
 Player types  ──►  VaultUI (LocalScript)

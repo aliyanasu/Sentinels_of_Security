@@ -6,6 +6,8 @@
 
 	  1. Welcome      participant code for the study, and the "never type your real password" warning
 	  2. Briefing     the Sentinel's mission and the three attacks that are coming
+	     Hunt         no screen: the player explores the planet (HuntHUD draws the counter)
+	     Ready        all 10 capsules are home: lock the vault
 	  3. Vault        passphrase, 60-second timer, password box and the LIVE STRENGTH METER
 	  4. Waves        each attack plays one at a time while the camera watches the vault
 	  5. Outcome      Secured, Damaged or Breached
@@ -13,8 +15,12 @@
 	  7. Done         results saved
 
 	This script only draws. The server owns the timer, the passphrase, the result and the
-	pace of the waves (VaultService). The meter runs on the device with Strength.luau and
-	never calls the API.
+	pace of the waves (VaultService), and the capsules (HuntService). The meter runs on
+	the device with Strength.luau and never calls the API.
+
+	It keeps the player's "SoSScreen" attribute (on this device only) set to the current
+	screen, so Movement knows to hold the character still while a screen is up, and
+	HuntHUD knows when to show the capsule counter.
 ]]
 
 local Players = game:GetService("Players")
@@ -32,6 +38,8 @@ local SubmitPassword = remotes:WaitForChild("SubmitPassword") :: RemoteFunction
 local RetrySubmit = remotes:WaitForChild("RetrySubmit") :: RemoteFunction
 local FinishSession = remotes:WaitForChild("FinishSession") :: RemoteFunction
 local VaultEvent = remotes:WaitForChild("VaultEvent") :: RemoteEvent
+local StartHunt = remotes:WaitForChild("StartHunt") :: RemoteFunction
+local HuntEvent = remotes:WaitForChild("HuntEvent") :: RemoteEvent
 
 local player = Players.LocalPlayer
 
@@ -214,9 +222,11 @@ local briefTitle = label(briefing, 24, Enum.Font.GothamBlack)
 briefTitle.Text = "Mission briefing"
 local briefBody = label(briefing, 16)
 briefBody.Text = table.concat({
-	"Sentinel, you have recovered all <b>10 Data Capsules</b>. Now lock them in the Data Vault before the attackers arrive.",
+	"Sentinel, the Vault's safety system flung all <b>10 Data Capsules</b> across this little planet. Find every one and bring them home to the <b>Vault on the hill</b>.",
 	"",
-	"You will get a <b>passphrase</b>: a word your password must contain. Build the rest of the password around it. You have <b>60 seconds</b>, and when time runs out, whatever you have typed is used.",
+	"<b>Move</b> with WASD or the thumbstick, <b>jump</b> with Space, and <b>dash</b> with Shift. Dash in the air to jump-dash across long gaps.",
+	"",
+	"Once all 10 are home, you lock the Vault. You will get a <b>passphrase</b>: a word your password must contain. Build the rest of the password around it. You have <b>60 seconds</b>, and when time runs out, whatever you have typed is used.",
 	"",
 	"Then three attack waves will try to crack your password:",
 	string.format("  <b>Wave 1</b>  %s", Mission.WAVES[1].name),
@@ -226,7 +236,20 @@ briefBody.Text = table.concat({
 	"Every wave that gets in breaks a shield segment and steals <b>3 capsules</b>. If all three get in, the vault is breached and every capsule is lost.",
 }, "\n")
 local briefHint = label(briefing, 14)
-local briefGo = button(briefing, "Lock the vault")
+local briefGo = button(briefing, "Start the hunt")
+
+---------------------------------------------------------------------------
+-- 2b. Ready: all 10 capsules are home
+---------------------------------------------------------------------------
+
+local ready = card("Ready", 480)
+local readyTitle = label(ready, 24, Enum.Font.GothamBlack)
+readyTitle.Text = "All 10 capsules are home!"
+local readyBody = label(ready, 16)
+readyBody.Text = "The Vault hums with light. Now lock it with a password, before the attackers arrive.\n\n"
+	.. "Remember: make up a <b>new</b> password. Never type a password you use anywhere else."
+local readyHint = label(ready, 14)
+local readyGo = button(ready, "Lock the vault")
 
 ---------------------------------------------------------------------------
 -- 3. Vault: build the password
@@ -367,9 +390,15 @@ local doneAgain = button(done, "Play again")
 -- Screen switching and camera
 ---------------------------------------------------------------------------
 
-type Screen = "welcome" | "briefing" | "vault" | "sending" | "unreachable" | "waves" | "outcome" | "debrief" | "done"
+type Screen = "welcome" | "briefing" | "hunt" | "ready" | "vault" | "sending" | "unreachable" | "waves" | "outcome" | "debrief" | "done"
 local screen: Screen = "welcome"
-local cards = { welcome, briefing, vaultCard, unreachable, waveCard, outcomeCard, debrief, done }
+local cards = { welcome, briefing, ready, vaultCard, unreachable, waveCard, outcomeCard, debrief, done }
+
+-- Every screen change goes through here, so Movement and HuntHUD can follow along.
+local function setScreen(s: Screen)
+	screen = s
+	player:SetAttribute("SoSScreen", s)
+end
 
 local function show(which: Frame?, withStrip: boolean?)
 	for _, c in cards do
@@ -427,7 +456,7 @@ local function setTimer(secondsLeft: number)
 end
 
 local function showVault(reply: any)
-	screen = "vault"
+	setScreen("vault")
 	passphrase = reply.passphrase
 	roundSeconds = math.max(reply.secondsLeft, 1)
 	setTimer(reply.secondsLeft)
@@ -447,7 +476,7 @@ local function showVault(reply: any)
 end
 
 local function showUnreachable(message: string)
-	screen = "unreachable"
+	setScreen("unreachable")
 	unreachableInfo.Text = message
 	unreachableGo.Text = "Retry"
 	show(unreachable)
@@ -469,7 +498,7 @@ end
 local waveToken = 0 -- stops the ticker of an old wave
 
 local function showSealed(timerExpired: boolean)
-	screen = "waves"
+	setScreen("waves")
 	passwordBox.TextEditable = false
 	passwordBox.Text = "" -- don't keep the password on screen
 	waveTitle.Text = if timerExpired then "Time's up! The vault is sealed." else "Vault sealed."
@@ -534,7 +563,7 @@ local function onWaveEnd(p: any)
 end
 
 local function onOutcome(p: any)
-	screen = "outcome"
+	setScreen("outcome")
 	local o = Mission.outcomeText(p)
 	outcomeTitle.Text = o.title
 	outcomeTitle.TextColor3 = rgb(o.rgb)
@@ -565,7 +594,7 @@ local function waveLine(w: any): string
 end
 
 local function onDebrief(result: any)
-	screen = "debrief"
+	setScreen("debrief")
 	releaseCamera()
 	local o = Mission.outcomeText(result.vault)
 	debriefTitle.Text = string.format("Debrief  ·  <font color='%s'>%s</font>", hex(rgb(o.rgb)), o.title)
@@ -621,7 +650,7 @@ local function handleSubmitReply(reply: any)
 	elseif reply.status == "unreachable" then
 		showUnreachable(reply.message)
 	elseif reply.status ~= "busy" then
-		screen = "vault"
+		setScreen("vault")
 		passwordBox.TextEditable = true
 		vaultGo.Text = "Confirm"
 		setHint(vaultHint, reply.message or "Something went wrong.", "")
@@ -657,7 +686,7 @@ local function submit()
 	if screen ~= "vault" then
 		return
 	end
-	screen = "sending"
+	setScreen("sending")
 	passwordBox.TextEditable = false
 	vaultGo.Text = "Sealing the vault..."
 	handleSubmitReply(SubmitPassword:InvokeServer(passwordBox.Text))
@@ -669,8 +698,8 @@ welcomeGo.Activated:Connect(function()
 	end
 	local reply = StartSession:InvokeServer(codeBox.Text)
 	if reply and reply.status == "ok" then
-		screen = "briefing"
-		setHint(briefHint, nil, "Ready? The 60-second timer starts when you press the button.")
+		setScreen("briefing")
+		setHint(briefHint, nil, "Find all 10 capsules, then come back to the Vault.")
 		show(briefing)
 	else
 		setHint(welcomeHint, reply and reply.message or "Something went wrong.", "")
@@ -678,8 +707,40 @@ welcomeGo.Activated:Connect(function()
 end)
 
 briefGo.Activated:Connect(function()
-	if screen == "briefing" then
-		openVault(briefHint)
+	if screen ~= "briefing" then
+		return
+	end
+	briefGo.Text = "Landing..."
+	local reply = StartHunt:InvokeServer()
+	briefGo.Text = "Start the hunt"
+	if reply and reply.status == "ok" and reply.canLockNow then
+		-- Testing mode (Config.REQUIRE_ALL_CAPSULES = false): skip straight to the lock.
+		setScreen("ready")
+		setHint(readyHint, "Testing mode: the hunt is skipped (REQUIRE_ALL_CAPSULES is off in Config).", "")
+		show(ready)
+	elseif reply and reply.status == "ok" then
+		setScreen("hunt")
+		show(nil)
+	else
+		setHint(briefHint, reply and reply.message or "Something went wrong. Press the button again.", "")
+	end
+end)
+
+readyGo.Activated:Connect(function()
+	if screen == "ready" then
+		openVault(readyHint)
+	end
+end)
+
+-- All 10 capsules are in the Vault: offer the lock.
+HuntEvent.OnClientEvent:Connect(function(kind: string)
+	if kind == "allHome" and screen == "hunt" then
+		task.wait(1.5) -- let the last capsules fly into the Vault first
+		if screen == "hunt" then
+			setScreen("ready")
+			setHint(readyHint, nil, "The 60-second timer starts when you press the button.")
+			show(ready)
+		end
 	end
 end)
 
@@ -714,7 +775,7 @@ debriefFinish.Activated:Connect(function()
 	debriefFinish.Text = "Saving..."
 	local reply = FinishSession:InvokeServer()
 	if reply and reply.status == "ok" then
-		screen = "done"
+		setScreen("done")
 		show(done)
 	else
 		debriefFinish.Text = "Finish mission"
@@ -724,7 +785,7 @@ end)
 
 doneAgain.Activated:Connect(function()
 	codeBox.Text = ""
-	screen = "welcome"
+	setScreen("welcome")
 	setHint(welcomeHint, nil, "Each play is saved under the code you type.")
 	show(welcome)
 end)
@@ -747,5 +808,6 @@ VaultEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 end)
 
 setHint(welcomeHint, nil, "Codes use letters, digits, - or _.")
+setScreen("welcome")
 show(welcome)
 gui.Parent = player:WaitForChild("PlayerGui")

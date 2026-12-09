@@ -32,6 +32,7 @@ local Config = require(script.Parent.Config)
 local SecurityApi = require(script.Parent.SecurityApi)
 local Passphrases = require(script.Parent.Passphrases)
 local VaultWorld = require(script.Parent.VaultWorld)
+local Planet = require(script.Parent.Planet)
 local Shared = ReplicatedStorage:WaitForChild("SoSShared")
 local Strength = require(Shared:WaitForChild("Strength"))
 local Mission = require(Shared:WaitForChild("Mission"))
@@ -71,7 +72,9 @@ local VaultEvent = remote("RemoteEvent", "VaultEvent") -- server -> client: (kin
 
 remotes.Parent = ReplicatedStorage
 
-VaultWorld.build()
+-- The planet first, then the vault on top of Vault Hill. HuntService does the same;
+-- whichever script runs first builds them, and the other gets the same ones.
+VaultWorld.build(Planet.build().vault)
 
 ---------------------------------------------------------------------------
 -- Per-player state (the plan uses 1 player per server, but this works for more)
