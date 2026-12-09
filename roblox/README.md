@@ -58,7 +58,7 @@ What each one does:
 - **VaultService**: the server side of the mission. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, then plays the waves one at a time, keeps the attempts, and saves the session.
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
-- **Movement**: the springy, Platformer-style movement on an R6 avatar: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
+- **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). Without the Platformer template it also does the springy movement on an R6 avatar: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -312,6 +312,36 @@ One double jump and one air dash per jump; landing gives them back, and so does 
 
 When you press Play, the Output window should say `[SoS] Movement ready (R6, springy animations on).` If it says R15, see Troubleshooting.
 
+### Using the Roblox Platformer template's movement instead
+
+The Platformer template has its own double jump, roll, dash and animations (idle included). You can use those instead of the mission's own movement. The mission's scripts notice the template and step aside: they only keep what the mission needs. That covers standing still while a card is up, water and goo, falling off the planet, the updraft and the bouncy mushrooms.
+
+1. In Studio, **File > New**, and pick the **Platformer** template. It opens in a new tab.
+2. In that tab, open **ServerScriptService > README**. It lists which scripts make up the template's movement.
+3. Copy the movement from the template tab into your place. Do one service at a time: select the items, press **Ctrl+C**, switch to your place's tab, select the same service and press **Ctrl+V**.
+   - **ReplicatedStorage > Platformer** (the whole folder). The mission spots the template by this folder's name, so keep it as **Platformer**.
+   - Everything the template has in **StarterPlayer > StarterPlayerScripts** and **StarterPlayer > StarterCharacterScripts**, and a **StarterCharacter** in StarterPlayer if there is one.
+   - Any script in **ServerScriptService** that the template's README says the movement needs.
+   - **Don't copy** the template's level, its Baseplate, its checkpoints or its SpawnLocations. The planet replaces them.
+4. **Match the avatar type.** In the template tab, open **File > Experience Settings > Avatar** and note the **Avatar Type**. Set the same in your place. If it is **R15**, also set `FORCE_R6 = false` in **Config**. Otherwise R6 swaps would break the template's R15 animations. Either way, everyone plays with the same rig.
+5. Press **Play**. Output should say `[SoS] Using the Platformer template's movement.` Moves now follow the template's controls (Shift rolls on the ground and dashes in the air), and you change their numbers in **ReplicatedStorage > Platformer > Constants**.
+
+To go back to the mission's own movement, delete the template's scripts and the **Platformer** folder.
+
+### Adding your own models (trees, rocks, Creator Store props)
+
+Yes, you can drop models in, and the code works around them. The code never deletes or moves your models. It only removes the template's **Baseplate** and switches off **SpawnLocations** (so you start in the meadow).
+
+The catch is that the planet only exists while the game runs, because it is built by code when you press Play. To see where things go:
+
+1. Press **Play**. In the Explorer, right-click **Workspace > SoSPlanet** and choose **Copy**.
+2. Press **Stop**. Right-click **Workspace**, choose **Paste**, and rename the copy **SoSPlanetPreview**. The code deletes this copy when the game starts, so it is only a guide for placing things.
+3. Make a folder in Workspace called **SoSDecor** and put your models in it. **Anchor** every part (select the model, **Model > Anchor**), or they fall off the planet.
+4. Keep clear of the roads, the capsules and the challenge routes: the lily pads, the tree spiral, the cave, the cliff ledges, the islet stones and the mushroom steps. Something in the way can block a capsule or make a jump impossible.
+5. Before you publish, delete **SoSPlanetPreview** to keep the place small (the game ignores it anyway).
+
+For Creator Store models, pick ones from verified creators. Open the model and delete any **Script** or **LocalScript** inside it, because free models sometimes hide harmful scripts. Decoration does not need scripts.
+
 ### Where the capsules are
 
 You don't need this to play (the light columns show the way), but it helps when testing. Run up Vault Hill and look around: every zone's landmark is visible from the top.
@@ -416,6 +446,7 @@ The secrets and the HTTP setting stay saved; you don't need to redo step 5.
 | **Start the hunt** does nothing, or you can't move after it | **VaultUI** is still the old version | Paste the new VaultUI over it |
 | You can move during the welcome screen, Shift does not roll, or Space does not double jump | **Movement** is missing, is a Script instead of a LocalScript, or is the old version | Paste the new Movement as a **LocalScript** in SoSClient. Output should say `[SoS] Movement ready` |
 | `[SoS] Movement ready (R15, ...)` or your avatar's limbs don't swing | The avatar is R15 | Set **Avatar Type: R6** (step 5 of Updating), and check `FORCE_R6 = true` in Config |
+| The template's animations look stiff or broken | The avatar type doesn't match the template's | Step 4 of [Using the Roblox Platformer template's movement](#using-the-roblox-platformer-templates-movement-instead) |
 | `Could not switch your avatar to R6` | The automatic swap failed | Set **Avatar Type: R6** in Experience Settings > Avatar |
 | The game feels slow on an older laptop | The full-size planet has about 11,000 parts (most are small decorations) | Set `PLANET_SCALE = 0.6` in Config |
 

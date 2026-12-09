@@ -1465,6 +1465,12 @@ function Planet.build(): Layout
 			baseplate:Destroy()
 		end
 	end
+	-- A copy of the planet pasted in for placing your own models in Edit mode
+	-- (see the README): the real planet is built below, so the copy goes.
+	local preview = workspace:FindFirstChild("SoSPlanetPreview")
+	if preview then
+		preview:Destroy()
+	end
 	for _, d in workspace:GetDescendants() do
 		if d:IsA("SpawnLocation") then
 			d.Enabled = false

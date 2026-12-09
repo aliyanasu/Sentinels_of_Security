@@ -25,6 +25,13 @@
 
 	All the numbers are in ReplicatedStorage > SoSShared > Tuning.
 
+	Using the Roblox Platformer template's movement instead: copy the template's
+	scripts into this place (see the README). When ReplicatedStorage has the
+	template's "Platformer" folder, this script leaves running, jumping, rolling,
+	dashing and animation to the template, and only keeps the mission's own world
+	rules: standing still while a screen is up, water and goo, falling off the
+	planet, updrafts and bouncy mushrooms.
+
 	The mission screens (VaultUI) set the player's "SoSScreen" attribute. While a
 	screen is up (anything except "hunt"), the character stands still.
 ]]
@@ -42,6 +49,9 @@ local T = require(Shared:WaitForChild("Tuning"))
 
 local player = Players.LocalPlayer
 local TAU = 2 * math.pi
+
+-- The Platformer template's movement is in this place: leave the moves to it.
+local useTemplate = ReplicatedStorage:WaitForChild("Platformer", 2) ~= nil
 
 ---------------------------------------------------------------------------
 -- State
@@ -83,6 +93,7 @@ local peakFallSpeed = 0
 local lastSafe: CFrame? = nil
 local lastSafeAt = 0
 local resetting = false
+local frozen = false -- anchored while a mission screen is up (template mode)
 
 local function now(): number
 	return os.clock()
@@ -217,6 +228,15 @@ local function onCharacter(model: Model)
 	end
 	humanoid = h
 	rootPart = r
+	if useTemplate then
+		lastSafe = r.CFrame
+		resetting = false
+		frozen = false
+		joints = {}
+		isR6 = false
+		print("[SoS] Using the Platformer template's movement. The mission adds water, goo, updrafts, bouncy mushrooms and fall resets.")
+		return
+	end
 	h.UseJumpPower = true
 	h.JumpPower = T.JUMP_VELOCITY
 	h.WalkSpeed = T.START_SPEED
@@ -384,7 +404,7 @@ end
 
 UserInputService.JumpRequest:Connect(function()
 	local h, r = humanoid, rootPart
-	if not (h and r) or not screenAllowsMoving() or h.Health <= 0 then
+	if useTemplate or not (h and r) or not screenAllowsMoving() or h.Health <= 0 then
 		return
 	end
 	local t = now()
@@ -480,16 +500,18 @@ local function tryShift()
 	end
 end
 
-ContextActionService:BindAction("SoSDash", function(_, state)
-	if state == Enum.UserInputState.Begin then
-		tryShift()
-	end
-	return Enum.ContextActionResult.Pass
-end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonX)
-pcall(function()
-	ContextActionService:SetTitle("SoSDash", "Dash")
-	ContextActionService:SetPosition("SoSDash", UDim2.new(1, -170, 1, -70))
-end)
+if not useTemplate then
+	ContextActionService:BindAction("SoSDash", function(_, state)
+		if state == Enum.UserInputState.Begin then
+			tryShift()
+		end
+		return Enum.ContextActionResult.Pass
+	end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonX)
+	pcall(function()
+		ContextActionService:SetTitle("SoSDash", "Dash")
+		ContextActionService:SetPosition("SoSDash", UDim2.new(1, -170, 1, -70))
+	end)
+end
 
 ---------------------------------------------------------------------------
 -- The world: resets, liquids, updrafts, bouncy mushrooms
@@ -576,9 +598,57 @@ end
 
 local lastBounceAt = 0
 
+-- With the template's movement: only the mission's world rules.
+local function templateStep(h: Humanoid, r: BasePart)
+	-- Stand still while a mission screen is up. Anchoring works whatever the
+	-- movement scripts do with speed and jumping.
+	local stop = not screenAllowsMoving()
+	if stop ~= frozen then
+		frozen = stop
+		r.Anchored = stop
+		if not stop then
+			r.AssemblyLinearVelocity = Vector3.zero
+		end
+	end
+	if stop then
+		return
+	end
+	local t = now()
+	local airborne = isAirborne(h)
+	local grounded = not airborne and h.FloorMaterial ~= Enum.Material.Air
+	local v = r.AssemblyLinearVelocity
+	if grounded and t - lastBounceAt > 0.3 then
+		local floor = floorPart(r)
+		if floor and CollectionService:HasTag(floor, "SoSBouncy") then
+			lastBounceAt = t
+			h:ChangeState(Enum.HumanoidStateType.Jumping)
+			r.AssemblyLinearVelocity = Vector3.new(v.X, T.BOUNCE_VELOCITY, v.Z)
+		end
+	end
+	local lift = updraftAt(r.Position)
+	if lift and v.Y < lift then
+		r.AssemblyLinearVelocity = Vector3.new(v.X, lift, v.Z)
+	end
+	local pos = r.Position
+	if grounded and t - lastSafeAt > 0.25 and not inLiquid(pos) then
+		local floor = floorPart(r)
+		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") then
+			lastSafe = r.CFrame
+			lastSafeAt = t
+		end
+	end
+	if pos.Y < resetHeight() or (grounded and inLiquid(pos)) then
+		resetToSafe()
+	end
+end
+
 local function step(dt: number)
 	local h, r = humanoid, rootPart
 	if not (h and r) or h.Health <= 0 then
+		return
+	end
+	if useTemplate then
+		templateStep(h, r)
 		return
 	end
 
@@ -714,9 +784,11 @@ local function step(dt: number)
 		bob = math.abs(math.sin(runPhase)) * T.RUN_BOUNCE * runAmount
 	else
 		-- Idle: a slow breathing bounce and a little sway.
-		rArm, lArm = 0.06 * breathe, 0.06 * breathe
-		armOut = 0.08 + 0.04 * breathe
-		bob = 0.06 * breathe
+		local sway = math.sin(t * 1.1)
+		rArm, lArm = 0.1 * breathe + 0.05 * sway, 0.1 * breathe - 0.05 * sway
+		armOut = 0.12 + 0.08 * breathe
+		bob = 0.14 * breathe
+		lean = 0.05 * sway
 	end
 
 	local k = if action == "ground" and runAmount > 0.05 then 520 else 300
