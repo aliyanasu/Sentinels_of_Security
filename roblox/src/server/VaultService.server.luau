@@ -7,8 +7,12 @@
 	  2. Opening the vault picks a random passphrase and starts the timer.
 	  3. While the player types, the client sends the current text (never to the API).
 	  4. Confirm, or the timer reaching zero, sends ONE request to POST /analyze.
-	  5. The player can retry with a new passphrase (a new attempt, same session).
-	  6. Finishing (or leaving) saves the session through POST /uat/score.
+	  5. The server plays the three waves ONE AT A TIME: it tells the client when each
+	     wave starts and ends, and makes the vault in the Workspace react (VaultWorld).
+	     Then it announces the outcome (Secured, Damaged or Breached) and sends the
+	     debrief. The client never gets the result before the waves have played.
+	  6. The player can retry with a new passphrase (a new attempt, same session).
+	  7. Finishing (or leaving) saves the session through POST /uat/score.
 
 	It creates the RemoteFunctions and RemoteEvents the client UI uses in
 	ReplicatedStorage > SoSRemotes.
@@ -27,7 +31,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(script.Parent.Config)
 local SecurityApi = require(script.Parent.SecurityApi)
 local Passphrases = require(script.Parent.Passphrases)
-local Strength = require(ReplicatedStorage:WaitForChild("SoSShared"):WaitForChild("Strength"))
+local VaultWorld = require(script.Parent.VaultWorld)
+local Shared = ReplicatedStorage:WaitForChild("SoSShared")
+local Strength = require(Shared:WaitForChild("Strength"))
+local Mission = require(Shared:WaitForChild("Mission"))
 
 local UNREACHABLE_MESSAGE = "Can't reach the vault server. Check your connection and press Retry."
 local MAX_DRAFT_LENGTH = 200
@@ -53,8 +60,18 @@ local SubmitPassword = remote("RemoteFunction", "SubmitPassword") -- (text) -> r
 local RetrySubmit = remote("RemoteFunction", "RetrySubmit") -- () -> reply
 local FinishSession = remote("RemoteFunction", "FinishSession") -- () -> reply
 local VaultEvent = remote("RemoteEvent", "VaultEvent") -- server -> client: (kind, payload)
+--[[ VaultEvent kinds, in the order the client sees them:
+	"tick"        seconds left on the timer
+	"timeUp"      the reply for a password submitted at timer zero
+	"waveStart"   { wave, attack, index, count, seconds }       a wave begins
+	"waveEnd"     { wave, attack, survived, cracked_by, ttc_seconds, segments_left, capsules_kept }
+	"outcome"     { outcome, capsules_kept, capsules_lost, segments_left, timer_expired }
+	"debrief"     the full result (no password_hmac), once playback is over
+]]
 
 remotes.Parent = ReplicatedStorage
+
+VaultWorld.build()
 
 ---------------------------------------------------------------------------
 -- Per-player state (the plan uses 1 player per server, but this works for more)
@@ -77,6 +94,7 @@ type Session = {
 	usedPassphrases: { [string]: boolean },
 	vault: Vault?,
 	busy: boolean,
+	playing: boolean, -- true while the waves play: no retry or finish until the debrief
 	saved: boolean,
 }
 
@@ -120,6 +138,62 @@ local function publicResult(result: any, timerExpired: boolean, passphrase: stri
 		timer_expired = timerExpired,
 		passphrase = passphrase,
 	}
+end
+
+---------------------------------------------------------------------------
+-- Wave playback: one wave at a time, driven by the server
+---------------------------------------------------------------------------
+
+local function waitSeconds(seconds: number, player: Player, session: Session): boolean
+	task.wait(seconds)
+	return player.Parent ~= nil and sessions[player] == session
+end
+
+local function playWaves(player: Player, session: Session, result: any, timerExpired: boolean, passphrase: string)
+	local waves = result.waves
+	local capsules = Mission.capsuleTimeline(waves, result.vault.capsules_kept)
+	local segments = Mission.segmentTimeline(waves)
+
+	-- A short pause so the client can switch to the wave screen first.
+	if not waitSeconds(Config.WAVE_INTRO_SECONDS, player, session) then
+		return
+	end
+
+	for i, w in waves do
+		VaultEvent:FireClient(player, "waveStart", { wave = w.wave, attack = w.attack, index = i, count = #waves, seconds = Config.WAVE_ATTACK_SECONDS })
+		VaultWorld.attackStart(w.wave)
+		if not waitSeconds(Config.WAVE_ATTACK_SECONDS, player, session) then
+			return
+		end
+		VaultWorld.attackEnd(w.wave, w.survived, segments[i], capsules.afterWave[i])
+		VaultEvent:FireClient(player, "waveEnd", {
+			wave = w.wave,
+			attack = w.attack,
+			survived = w.survived,
+			cracked_by = w.cracked_by,
+			ttc_seconds = w.ttc_seconds,
+			segments_left = segments[i],
+			capsules_kept = capsules.afterWave[i],
+		})
+		if not waitSeconds(Config.WAVE_RESULT_SECONDS, player, session) then
+			return
+		end
+	end
+
+	VaultWorld.outcome(result.vault.outcome, result.vault.capsules_kept)
+	VaultEvent:FireClient(player, "outcome", {
+		outcome = result.vault.outcome,
+		capsules_kept = result.vault.capsules_kept,
+		capsules_lost = result.vault.capsules_lost,
+		segments_left = result.vault.segments_left,
+		timer_expired = timerExpired,
+	})
+	if not waitSeconds(Config.OUTCOME_SECONDS, player, session) then
+		return
+	end
+
+	session.playing = false
+	VaultEvent:FireClient(player, "debrief", publicResult(result, timerExpired, passphrase))
 end
 
 -- Stores the attempt in the shape POST /uat/score expects.
@@ -186,7 +260,11 @@ local function evaluate(player: Player, session: Session, text: string, timerExp
 	vault.locked = true
 	vault.pending = nil
 	recordAttempt(session, vault, result, timerExpired)
-	return { status = "result", result = publicResult(result, timerExpired, vault.passphrase) }
+
+	-- Don't send the result yet: the waves play first, one at a time.
+	session.playing = true
+	task.spawn(playWaves, player, session, result, timerExpired, vault.passphrase)
+	return { status = "sealed", timerExpired = timerExpired }
 end
 
 -- One request at a time per player, so a double click cannot send two passwords.
@@ -287,6 +365,7 @@ StartSession.OnServerInvoke = function(player: Player, code: any): Reply?
 		usedPassphrases = {},
 		vault = nil,
 		busy = false,
+		playing = false,
 		saved = false,
 	}
 	return { status = "ok" }
@@ -294,6 +373,9 @@ end
 
 OpenVault.OnServerInvoke = function(player: Player)
 	return guarded(player, function(session)
+		if session.playing then
+			return { status = "busy", message = "The attack waves are still running." }
+		end
 		local current = session.vault
 		if current and not current.finished then
 			if current.pending then
@@ -320,6 +402,7 @@ OpenVault.OnServerInvoke = function(player: Player)
 			pending = nil,
 		}
 		session.vault = vault
+		VaultWorld.reset()
 		task.spawn(runTimer, player, session, vault)
 		return {
 			status = "ok",
@@ -376,6 +459,9 @@ end
 
 FinishSession.OnServerInvoke = function(player: Player)
 	return guarded(player, function(session)
+		if session.playing then
+			return { status = "busy", message = "The attack waves are still running." }
+		end
 		return saveSession(player, session)
 	end)
 end
