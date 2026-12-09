@@ -357,6 +357,34 @@ When you press Play, the scenery across the whole planet is made from your model
 
 For Creator Store models, pick ones from verified creators. Delete any **Script** or **LocalScript** inside them, because free models sometimes hide harmful scripts.
 
+### The low-poly world (built in Studio from your asset packs)
+
+The Stage 1 world is now built in Edit mode from the low-poly packs you dropped
+into the place, so it is saved with the place and you can move anything by hand.
+
+- The packs live in **ServerStorage > SoSAssets > Packs** (the forest tiles, DD's
+  Low Poly Pack, Inno's Asset Pack, the desert/snow/stone/forest maps, the house,
+  barn, cabin, crates and lamp). Nothing in them was changed.
+- **ServerStorage > SoSTools > WorldBuilder** (a copy of `tools/WorldBuilder.luau`)
+  builds `workspace.SoSPlanet` from them. To rebuild everything, run this in the
+  command bar (View > Command Bar), in Edit mode:
+
+  ```lua
+  require(game.ServerStorage.SoSTools.WorldBuilder).build()
+  ```
+
+  A single zone can be rebuilt too, for example `.marsh()` or `.cliffs()`.
+- `SoSPlanet.Markers` holds invisible parts named `Spawn`, `Vault` and
+  `Capsule1` to `Capsule10`. When you press Play, `Planet.build()` sees the
+  prebuilt `SoSPlanet` and uses those markers, so moving a marker moves that
+  capsule. If there is no `SoSPlanet`, the old code-built planet is used.
+- Art direction: faceted, flat-shaded low poly with nothing perfectly round;
+  grass-topped plateau chunks over warm brown rock; one signature look per zone
+  (farm for the Landing Meadow, deep pines for Whisper Woods, teal water for the
+  Glowpond, slate pillars and ice crystals for Echo Cave, giant mushrooms and
+  candy trees for Shroom Marsh, sand-topped desert pillars for Breezy Cliffs, and
+  snow pillars for the Sky Islet); dirt paths join every zone to the Vault.
+
 ### Where the capsules are
 
 You don't need this to play (the light columns show the way), but it helps when testing. Run up Vault Hill and look around: every zone's landmark is visible from the top.

@@ -1571,6 +1571,37 @@ function Planet.build(): Layout
 		end
 	end
 
+	-- A world built in Studio from the low-poly asset packs (tools/WorldBuilder.luau)
+	-- is used as it is: the spawn, the Vault and the capsule spots come from its Markers.
+	local prebuilt = workspace:FindFirstChild("SoSPlanet")
+	local markers = prebuilt and prebuilt:FindFirstChild("Markers")
+	if prebuilt and markers then
+		root = prebuilt :: Model
+		local function at(name: string): CFrame
+			local p = markers:FindFirstChild(name)
+			assert(p and p:IsA("BasePart"), "SoSPlanet.Markers is missing " .. name)
+			return p.CFrame
+		end
+		local spots = {}
+		for i = 1, PlanetInfo.CAPSULES_TOTAL do
+			spots[i] = at("Capsule" .. i).Position
+		end
+		local spawn = prebuilt:FindFirstChild("SoSSpawn", true)
+		if spawn and spawn:IsA("SpawnLocation") then
+			spawn.Enabled = true
+		end
+		prebuilt:SetAttribute("GroundY", 0)
+		prebuilt:SetAttribute("ResetY", -Tuning.RESET_DEPTH)
+		applyLighting()
+		built = {
+			spawn = at("Spawn"),
+			vault = at("Vault"),
+			capsules = spots,
+			groundY = 0,
+		}
+		return built :: Layout
+	end
+
 	local m = Instance.new("Model")
 	m.Name = "SoSPlanet"
 	-- Send the whole planet to the player at once, so far-away landmarks are always visible.
