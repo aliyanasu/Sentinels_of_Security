@@ -324,23 +324,37 @@ The Platformer template has its own double jump, roll, dash and animations (idle
    - Any script in **ServerScriptService** that the template's README says the movement needs.
    - **Don't copy** the template's level, its Baseplate, its checkpoints or its SpawnLocations. The planet replaces them.
 4. **Match the avatar type.** In the template tab, open **File > Experience Settings > Avatar** and note the **Avatar Type**. Set the same in your place. If it is **R15**, also set `FORCE_R6 = false` in **Config**. Otherwise R6 swaps would break the template's R15 animations. Either way, everyone plays with the same rig.
-5. Press **Play**. Output should say `[SoS] Using the Platformer template's movement.` Moves now follow the template's controls (Shift rolls on the ground and dashes in the air), and you change their numbers in **ReplicatedStorage > Platformer > Constants**.
+5. Press **Play**. Output should say `[SoS] Using the Platformer template's movement.` The template's own animations (dash and double jump, long jump, roll, recover, stun) and effects such as the landing dust come along inside the **Platformer** folder, so there is nothing else to set up. Moves now follow the template's controls (Shift rolls on the ground and dashes in the air), and you change their numbers in **ReplicatedStorage > Platformer > Constants**.
 
 To go back to the mission's own movement, delete the template's scripts and the **Platformer** folder.
 
 ### Adding your own models (trees, rocks, Creator Store props)
 
-Yes, you can drop models in, and the code works around them. The code never deletes or moves your models. It only removes the template's **Baseplate** and switches off **SpawnLocations** (so you start in the meadow).
+There are two ways, and you can use both.
 
-The catch is that the planet only exists while the game runs, because it is built by code when you press Play. To see where things go:
+**1. Let the planet's scenery use your models.** In **ServerStorage**, make a folder called **SoSAssets**. Inside it, make any of these folders and drop models in:
+
+| Folder | Replaces the built-in |
+|---|---|
+| **Trees** | round and tiered trees |
+| **Rocks** | rocks |
+| **Bushes** | bushes |
+| **Flowers** | flower patches |
+| **Mushrooms** | small scenery mushrooms (not the challenge mushrooms) |
+
+When you press Play, the scenery across the whole planet is made from your models. Each copy is picked at random, turned, sized a little differently and set on the ground. Each model must be a **Model**, so group loose parts with **Ctrl+G**. Make it about the size you'd want a typical one to be next to your avatar. Scripts inside these models are removed. Any folder you leave empty keeps the built-in shapes. Challenge pieces (lily pads, ledges, the Great Tree, the mushroom steps) always stay built-in, so the jumps keep working.
+
+**2. Place one-off models by hand.** The code never moves or deletes your models. It only removes the template's **Baseplate** and switches off **SpawnLocations**, so you start in the meadow. The catch: the planet only exists while the game runs. To see where things go:
 
 1. Press **Play**. In the Explorer, right-click **Workspace > SoSPlanet** and choose **Copy**.
-2. Press **Stop**. Right-click **Workspace**, choose **Paste**, and rename the copy **SoSPlanetPreview**. The code deletes this copy when the game starts, so it is only a guide for placing things.
-3. Make a folder in Workspace called **SoSDecor** and put your models in it. **Anchor** every part (select the model, **Model > Anchor**), or they fall off the planet.
-4. Keep clear of the roads, the capsules and the challenge routes: the lily pads, the tree spiral, the cave, the cliff ledges, the islet stones and the mushroom steps. Something in the way can block a capsule or make a jump impossible.
-5. Before you publish, delete **SoSPlanetPreview** to keep the place small (the game ignores it anyway).
+2. Press **Stop**. Right-click **Workspace**, choose **Paste**, and rename the copy **SoSPlanetPreview**. The code deletes it when the game starts, so it is only a guide.
+3. Put your models in a Workspace folder called **SoSDecor** and **anchor** them: select them, then **Model > Anchor**.
+4. Keep clear of the roads, the capsules and the challenge routes.
+5. Delete **SoSPlanetPreview** before you publish.
 
-For Creator Store models, pick ones from verified creators. Open the model and delete any **Script** or **LocalScript** inside it, because free models sometimes hide harmful scripts. Decoration does not need scripts.
+**Sending your models to Claude as a style sample.** Right-click a model (or a folder of them) and choose **Save to File...**. Change the type to **.rbxmx** (the readable kind) and save. Then upload the file in the chat, or on GitHub into `roblox/assets/` with **Add file > Upload files**. From the file Claude can read the parts, colours, materials and sizes, and match the built-in shapes and palette to your style. Claude can't see what a mesh looks like from the file, so a screenshot alongside helps.
+
+For Creator Store models, pick ones from verified creators. Delete any **Script** or **LocalScript** inside them, because free models sometimes hide harmful scripts.
 
 ### Where the capsules are
 

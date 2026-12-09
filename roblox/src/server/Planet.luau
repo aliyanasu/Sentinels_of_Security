@@ -39,6 +39,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = require(script.Parent.Config)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
 local Shared = ReplicatedStorage:WaitForChild("SoSShared")
 local PlanetInfo = require(Shared:WaitForChild("PlanetInfo"))
 local Tuning = require(Shared:WaitForChild("Tuning"))
@@ -1301,6 +1302,59 @@ local function buildBumps()
 	end
 end
 
+-- Your own models: put them in ServerStorage > SoSAssets, in folders named
+-- Trees, Rocks, Bushes, Flowers and Mushrooms. The scenery then uses them
+-- (picked at random, turned and sized a little differently each time) instead
+-- of the built-in shapes. Challenge pieces always stay built-in.
+local ASSET_TYPICAL = { Trees = 1.4, Rocks = 1.4, Bushes = 1.2, Flowers = 1, Mushrooms = 1 }
+
+local function assetsIn(category: string): { Model }
+	local root = ServerStorage:FindFirstChild("SoSAssets")
+	local f = root and root:FindFirstChild(category)
+	local list = {}
+	if f then
+		for _, d in f:GetChildren() do
+			if d:IsA("Model") then
+				table.insert(list, d)
+			end
+		end
+	end
+	return list
+end
+
+local assetCache: { [string]: { Model } } = {}
+
+-- Places one of your models at pos (on the ground) and returns true, or false if
+-- there are none of that kind.
+local function placeAsset(category: string, pos: Vector3, s: number, parent: Instance): boolean
+	local list = assetCache[category]
+	if not list then
+		list = assetsIn(category)
+		assetCache[category] = list
+	end
+	if #list == 0 then
+		return false
+	end
+	local ok = pcall(function()
+		local clone = list[rng:NextInteger(1, #list)]:Clone()
+		for _, d in clone:GetDescendants() do
+			if d:IsA("BasePart") then
+				d.Anchored = true
+			elseif d:IsA("Script") or d:IsA("LocalScript") then
+				d:Destroy() -- decoration never needs scripts
+			end
+		end
+		clone:ScaleTo(clone:GetScale() * s / (ASSET_TYPICAL[category] or 1))
+		local g = groundAt(pos) or 0
+		clone:PivotTo(CFrame.new(pos.X, g, pos.Z) * CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0))
+		local box, size = clone:GetBoundingBox()
+		local sink = 0.3 -- a little into the ground, so nothing floats
+		clone:PivotTo(clone:GetPivot() + Vector3.new(0, g - (box.Position.Y - size.Y / 2) - sink, 0))
+		clone.Parent = parent
+	end)
+	return ok
+end
+
 local function scatter()
 	local m = folder("Scenery")
 	local count = math.floor(1100 * (R / 1800) ^ 2)
@@ -1315,68 +1369,108 @@ local function scatter()
 			if biome == "woods" then
 				if roll < 0.55 and isClear(p, 9) then
 					if rng:NextNumber() < 0.6 then
-						roundTree(p, rng:NextNumber(1.2, 2), m)
+						if not placeAsset("Trees", p, rng:NextNumber(1.2, 2), m) then
+							roundTree(p, rng:NextNumber(1.2, 2), m)
+						end
 					else
-						tieredTree(p, rng:NextNumber(1.2, 1.8), m)
+						if not placeAsset("Trees", p, rng:NextNumber(1.2, 1.8), m) then
+							tieredTree(p, rng:NextNumber(1.2, 1.8), m)
+						end
 					end
 				elseif roll < 0.75 and isClear(p, 4) then
-					bush(p, rng:NextNumber(1, 1.6), m)
+					if not placeAsset("Bushes", p, rng:NextNumber(1, 1.6), m) then
+						bush(p, rng:NextNumber(1, 1.6), m)
+					end
 				elseif roll < 0.9 and isClear(p, 2) then
-					mushroom(p, rng:NextNumber(1, 2.5), rng:NextNumber(2.5, 4.5), m, pick({ C.rose, C.peach }))
+					if not placeAsset("Mushrooms", p, rng:NextNumber(0.7, 1.6), m) then
+						mushroom(p, rng:NextNumber(1, 2.5), rng:NextNumber(2.5, 4.5), m, pick({ C.rose, C.peach }))
+					end
 				elseif isClear(p, 2) then
 					tuft(p, m)
 				end
 			elseif biome == "marsh" then
 				if roll < 0.45 and isClear(p, 5) then
-					mushroom(p, rng:NextNumber(2, 8), rng:NextNumber(4, 10), m)
+					if not placeAsset("Mushrooms", p, rng:NextNumber(0.7, 1.6), m) then
+						mushroom(p, rng:NextNumber(2, 8), rng:NextNumber(4, 10), m)
+					end
 				elseif roll < 0.65 and isClear(p, 3) then
 					tuft(p, m, C.plum)
 				elseif roll < 0.8 and isClear(p, 6) then
-					roundTree(p, rng:NextNumber(0.9, 1.3), m, nil, { C.lavender, C.blossom })
+					if not placeAsset("Trees", p, rng:NextNumber(0.9, 1.3), m) then
+						roundTree(p, rng:NextNumber(0.9, 1.3), m, nil, { C.lavender, C.blossom })
+					end
 				elseif isClear(p, 3) then
-					bush(p, 1, m, nil, { C.lavender, C.leafB })
+					if not placeAsset("Bushes", p, 1, m) then
+						bush(p, 1, m, nil, { C.lavender, C.leafB })
+					end
 				end
 			elseif biome == "cave" or biome == "cliffs" then
 				if roll < 0.4 and isClear(p, 6) then
-					rock(p, rng:NextNumber(1.2, 3.2), m)
+					if not placeAsset("Rocks", p, rng:NextNumber(1.2, 3.2), m) then
+						rock(p, rng:NextNumber(1.2, 3.2), m)
+					end
 				elseif roll < 0.55 and biome == "cave" and isClear(p, 4) then
 					crystal(p, rng:NextNumber(0.8, 1.4), m)
 				elseif roll < 0.75 and isClear(p, 7) then
-					tieredTree(p, rng:NextNumber(1, 1.5), m)
+					if not placeAsset("Trees", p, rng:NextNumber(1, 1.5), m) then
+						tieredTree(p, rng:NextNumber(1, 1.5), m)
+					end
 				elseif isClear(p, 3) then
 					tuft(p, m)
 				end
 			elseif biome == "meadow" then
 				if roll < 0.18 and isClear(p, 8) then
-					roundTree(p, rng:NextNumber(1, 1.6), m, nil, pick({ LEAVES, { C.blossom, C.peachLeaf } }))
+					if not placeAsset("Trees", p, rng:NextNumber(1, 1.6), m) then
+						roundTree(p, rng:NextNumber(1, 1.6), m, nil, pick({ LEAVES, { C.blossom, C.peachLeaf } }))
+					end
 				elseif roll < 0.55 and isClear(p, 6) then
-					flowerPatch(p, 6, 10, m)
+					if not placeAsset("Flowers", p, rng:NextNumber(0.8, 1.2), m) then
+						flowerPatch(p, 6, 10, m)
+					end
 				elseif roll < 0.7 and isClear(p, 4) then
-					bush(p, 1.2, m)
+					if not placeAsset("Bushes", p, 1.2, m) then
+						bush(p, 1.2, m)
+					end
 				elseif isClear(p, 2) then
 					tuft(p, m)
 				end
 			elseif biome == "pond" then
 				if roll < 0.3 and isClear(p, 8) then
-					roundTree(p, rng:NextNumber(1, 1.6), m)
+					if not placeAsset("Trees", p, rng:NextNumber(1, 1.6), m) then
+						roundTree(p, rng:NextNumber(1, 1.6), m)
+					end
 				elseif roll < 0.5 and isClear(p, 4) then
-					rock(p, rng:NextNumber(0.8, 1.6), m)
+					if not placeAsset("Rocks", p, rng:NextNumber(0.8, 1.6), m) then
+						rock(p, rng:NextNumber(0.8, 1.6), m)
+					end
 				elseif roll < 0.7 and isClear(p, 5) then
-					flowerPatch(p, 5, 7, m)
+					if not placeAsset("Flowers", p, rng:NextNumber(0.8, 1.2), m) then
+						flowerPatch(p, 5, 7, m)
+					end
 				elseif isClear(p, 2) then
 					tuft(p, m)
 				end
 			else
 				if roll < 0.3 and isClear(p, 8) then
-					roundTree(p, rng:NextNumber(1, 1.8), m, nil, if rng:NextNumber() < 0.2 then { C.blossom, C.peachLeaf } else nil)
+					if not placeAsset("Trees", p, rng:NextNumber(1, 1.8), m) then
+						roundTree(p, rng:NextNumber(1, 1.8), m, nil, if rng:NextNumber() < 0.2 then { C.blossom, C.peachLeaf } else nil)
+					end
 				elseif roll < 0.42 and isClear(p, 6) then
-					tieredTree(p, rng:NextNumber(1, 1.5), m)
+					if not placeAsset("Trees", p, rng:NextNumber(1, 1.5), m) then
+						tieredTree(p, rng:NextNumber(1, 1.5), m)
+					end
 				elseif roll < 0.58 and isClear(p, 4) then
-					bush(p, rng:NextNumber(1, 1.5), m)
+					if not placeAsset("Bushes", p, rng:NextNumber(1, 1.5), m) then
+						bush(p, rng:NextNumber(1, 1.5), m)
+					end
 				elseif roll < 0.68 and isClear(p, 5) then
-					rock(p, rng:NextNumber(0.8, 2), m)
+					if not placeAsset("Rocks", p, rng:NextNumber(0.8, 2), m) then
+						rock(p, rng:NextNumber(0.8, 2), m)
+					end
 				elseif roll < 0.8 and isClear(p, 5) then
-					flowerPatch(p, 5, 8, m)
+					if not placeAsset("Flowers", p, rng:NextNumber(0.8, 1.2), m) then
+						flowerPatch(p, 5, 8, m)
+					end
 				elseif isClear(p, 2) then
 					tuft(p, m)
 				end
