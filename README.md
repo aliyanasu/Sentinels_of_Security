@@ -5,7 +5,7 @@ A Roblox serious game that teaches password security through consequence. The pl
 This repository holds:
 
 - `api/`: the **Security API** (Node.js, Express, SQLite). It scores a password, runs the three attack waves and stores anonymised evaluation data.
-- `roblox/`: the Roblox scripts that call the API, plus the live strength meter. **Setup steps: [`roblox/README.md`](roblox/README.md).**
+- `roblox/`: the Roblox scripts for the core game loop (briefing, passphrase and timer, the three waves played one at a time against the vault, the outcome and debrief), plus the live strength meter. **Setup steps: [`roblox/README.md`](roblox/README.md).**
 
 ## Security API
 

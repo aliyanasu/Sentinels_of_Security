@@ -21,6 +21,16 @@ return {
 	-- Seconds the player has to type a password before it is submitted automatically.
 	ROUND_SECONDS = 60,
 
+	-- How the attack waves play out, in seconds.
+	WAVE_INTRO_SECONDS = 1.5, -- pause after the password is sealed, before Wave 1
+	WAVE_ATTACK_SECONDS = 5, -- how long each wave attacks before its result shows
+	WAVE_RESULT_SECONDS = 4, -- how long each wave's result stays up before the next wave
+	OUTCOME_SECONDS = 5, -- how long Secured / Damaged / Breached shows before the debrief
+
+	-- Where the code-built vault stands if there is no Part named "VaultSpot" in the Workspace.
+	-- It is dropped onto the ground below this point and turned to face the spawn at (0, 0, 0).
+	VAULT_POSITION = Vector3.new(0, 0, -40),
+
 	-- Sent to /uat/score so you can tell missions apart in the database.
 	MISSION_ID = "mission-1",
 

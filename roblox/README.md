@@ -1,6 +1,10 @@
-# Roblox scripts: connecting the game to the Security API
+# Roblox scripts: the core game loop
 
-These scripts let the Roblox game send a password to the Security API, show the three attack waves, and save each play session for the UAT. They also include the **live strength meter**, which works on the player's device without calling the API.
+These scripts run the vault mission from start to finish: the participant code, the mission briefing, building a password around a passphrase in 60 seconds, the three attack waves playing **one at a time** against a vault in the world, the Secured, Damaged or Breached outcome, and the debrief. They send the password to the Security API once, and save each play session for the UAT. They also include the **live strength meter**, which works on the player's device without calling the API.
+
+Everything is built in code when you press Play, including a simple greybox vault, so there is nothing to place by hand.
+
+> **Already set up the API connection last time?** You only need to add the two new scripts and paste over the changed ones. Jump to [Updating from the test screen](#updating-from-the-test-screen).
 
 You will do this once, in about 20 minutes:
 
@@ -20,26 +24,30 @@ After that, each time you come back you only repeat steps 1, 2 and 4 (see [Every
 | File | What it is in Studio | Where it goes in Studio |
 |---|---|---|
 | `src/shared/Strength.luau` | ModuleScript named **Strength** | ReplicatedStorage > Folder **SoSShared** |
+| `src/shared/Mission.luau` | ModuleScript named **Mission** | ReplicatedStorage > Folder **SoSShared** |
 | `src/server/Config.luau` | ModuleScript named **Config** | ServerScriptService > Folder **SoSServer** |
 | `src/server/SecurityApi.luau` | ModuleScript named **SecurityApi** | ServerScriptService > Folder **SoSServer** |
 | `src/server/Passphrases.luau` | ModuleScript named **Passphrases** | ServerScriptService > Folder **SoSServer** |
+| `src/server/VaultWorld.luau` | ModuleScript named **VaultWorld** | ServerScriptService > Folder **SoSServer** |
 | `src/server/VaultService.server.luau` | **Script** named **VaultService** | ServerScriptService > Folder **SoSServer** |
 | `src/server/ConnectionTest.server.luau` | **Script** named **ConnectionTest** | ServerScriptService > Folder **SoSServer** |
 | `src/client/VaultUI.client.luau` | **LocalScript** named **VaultUI** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `default.project.json` | Rojo project file (only if you use Rojo) | not copied |
-| `tests/strength.spec.luau` | Tests for Strength, run outside Roblox | not copied |
+| `tests/strength.spec.luau`, `tests/mission.spec.luau` | Tests for Strength and Mission, run outside Roblox | not copied |
 
 The file ending tells you the script type: `.server.luau` is a Script, `.client.luau` is a LocalScript, and plain `.luau` is a ModuleScript. In Studio, the name is the part before the first dot.
 
 What each one does:
 
 - **Strength**: the entropy maths (equations 1 and 2), the strength label, the password rules and the "fail all waves" result. Both the server and the meter use it.
-- **Config**: the tunnel address and a few settings. **This is the only file you edit.**
+- **Mission**: the words the game shows about the attacks: what each wave does, why a wave got in, how many capsules are left after each wave, the outcome titles and the debrief tips.
+- **Config**: the tunnel address, the wave timings and where the vault stands. **This is the only file you edit.**
 - **SecurityApi**: sends requests to the API (`/health`, `/analyze`, `/uat/score`) with the API key, and retries once if the network fails.
 - **Passphrases**: the same 1,024 words as `api/data/passphrases.txt`. It is generated, so don't edit it by hand (run `npm run build:roblox` in `api/` after changing the .txt file).
-- **VaultService**: the server side of the vault. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, keeps the attempts, and saves the session.
+- **VaultWorld**: builds the greybox Data Vault in the Workspace (shield segments, 10 capsules, an attacker drone) and makes it react to each wave.
+- **VaultService**: the server side of the mission. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, then plays the waves one at a time, keeps the attempts, and saves the session.
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
-- **VaultUI**: a plain test screen with the briefing, the password box, the live strength meter, and the wave results. Swap it for your designed UI later.
+- **VaultUI**: every mission screen: welcome (participant code), briefing, vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 
 ---
 
@@ -148,6 +156,7 @@ You should end up with this in the Explorer:
 ```
 ReplicatedStorage
   SoSShared
+    Mission             (ModuleScript)
     Strength            (ModuleScript)
 ServerScriptService
   SoSServer
@@ -156,6 +165,7 @@ ServerScriptService
     Passphrases         (ModuleScript)
     SecurityApi         (ModuleScript)
     VaultService        (Script)
+    VaultWorld          (ModuleScript)
 StarterPlayer
   StarterPlayerScripts
     SoSClient
@@ -241,15 +251,59 @@ Your laptop, the API and the tunnel must be running whenever someone plays. If y
 
    If you see `Could not connect` instead, the line after it says why. See [Troubleshooting](#troubleshooting).
 
-4. Now try the whole flow in the game window:
-   - Type a participant code such as `TEST01` and click **Start**.
-   - The screen shows your passphrase, for example `"acorn"`. Type a password that contains it, such as `Acorn!23`. The **meter moves as you type**, with no network involved.
-   - Click **Confirm**. The API terminal shows one `POST /analyze 200` line with an `hmac=` prefix (the password itself is never printed).
-   - The game shows the three waves and the vault result. Try a strong one too, such as `acornK7#mQ2!xLp9&`.
-   - Click **Finish**. The API terminal shows `POST /uat/score 201`, and the Output window shows `[SoS] Session saved for TEST01`.
+4. Now play the mission. See [Playing the mission](#playing-the-mission) below for what each screen does and what to check.
 5. Optional: open `api/var/sos.db` with **DB Browser for SQLite** (<https://sqlitebrowser.org>) to see the new rows in `session`, `attempt` and `wave_result`. There is no plaintext password anywhere in it.
 
-Also worth testing: let the timer reach zero with an empty box (the vault is breached without calling the API), and stop the tunnel then click Confirm (you see "Can't reach the vault server" and a Retry button).
+## Playing the mission
+
+When you press Play, a grey Data Vault appears about 40 studs in front of the spawn point, with three blue shield bars above the door and ten glowing capsules on a shelf. Then the screens run in this order:
+
+1. **Welcome.** Type a participant code such as `TEST01` and click **Continue**. This screen is for your study, not the story: the code is how each player's results are stored without their name, and it shows the "never type your real password" warning before anyone types anything. Give each UAT participant their code on paper.
+2. **Mission briefing.** The Sentinel's mission, the three attacks that are coming, and what each one costs (a shield segment and 3 capsules). Click **Lock the vault**: the 60-second timer starts now.
+3. **Vault.** The screen shows the passphrase, for example `"acorn"`, the timer bar and the live meter. Type a password that contains it, such as `Acorn!23`. The **meter moves as you type**, with no network involved. Click **Confirm** or press Enter. If time runs out, whatever is in the box is used.
+4. **The waves.** The camera swings round to the vault and each wave plays on its own, about 9 seconds each:
+   - a banner at the top names the attack, says what it does and how fast it guesses, and shows example guesses scrolling past;
+   - the red drone fires at the vault's shield;
+   - the banner then says **BLOCKED** (with how long cracking would take) or **CRACKED** (with how long it took and why);
+   - a cracked wave breaks a shield bar on the vault and on the status bar at the bottom, and 3 capsules float away.
+5. **Outcome.** **VAULT SECURED** (all three blocked, 10 capsules kept, the shield glows green), **VAULT DAMAGED** (7 or 4 kept) or **VAULT BREACHED** (all 10 lost, the door blows open).
+6. **Debrief.** The passphrase, the strength label from the API, what each wave did, how the first successful attack works in real life, and tips for a stronger password. Click **Try again with a new passphrase** for another attempt, or **Finish mission** to save.
+7. **Mission complete.** The API terminal shows `POST /uat/score 201`, and the Output window shows `[SoS] Session saved for TEST01`.
+
+Passwords to try (replace `acorn` with your passphrase):
+
+| Password | What should happen |
+|---|---|
+| `acorn` | Breached: every wave gets in |
+| `acornpassword` | Breached: Wave 1 finds "password" in the top 1,000 list |
+| `Acorn!23` | Damaged, 4 capsules kept: Wave 1 blocked, Waves 2 and 3 crack it |
+| `Acorn_P@ssw0rd!` | Damaged, 7 kept: Wave 2 undoes the @ and 0 tricks and finds "password" |
+| `Acorn!2024` | Damaged, 7 kept: Waves 1 and 2 blocked, brute force cracks it |
+| `acornK7#mQ2!xLp9&` | Secured, all 10 kept |
+
+Also worth testing: let the timer reach zero with an empty box (the vault is breached without calling the API, and the debrief explains why), and stop the tunnel then click Confirm (you see "Can't reach the vault server" and a Retry button).
+
+### Changing the timings or moving the vault
+
+In **Config**:
+
+- `WAVE_ATTACK_SECONDS`, `WAVE_RESULT_SECONDS`, `WAVE_INTRO_SECONDS` and `OUTCOME_SECONDS` set how long each part of the wave playback lasts.
+- `VAULT_POSITION` sets where the vault stands. Or, easier: add an anchored **Part** to the Workspace, name it `VaultSpot`, and move and turn it where you want the vault. The vault's door faces the part's front (the side shown by the **Front** surface). The part turns invisible when the game starts.
+
+The capsule hunt (Loop 1) is not built yet, so `REQUIRE_ALL_CAPSULES` stays `false` and the vault starts full. When the capsule script exists, it sets the player's `CapsulesCollected` attribute, and you set this to `true`.
+
+## Updating from the test screen
+
+If you already followed this guide for the API connection test, do only this (Option A, copy and paste):
+
+1. Add two **new** ModuleScripts, exactly as in the table at the top:
+   - **Mission** in ReplicatedStorage > SoSShared, from `src/shared/Mission.luau`;
+   - **VaultWorld** in ServerScriptService > SoSServer, from `src/server/VaultWorld.luau`.
+2. Paste the new version over these three existing scripts: **Config**, **VaultService** and **VaultUI**.
+3. In **Config**, put your current tunnel address back in `API_BASE_URL` (pasting the new file replaced it).
+4. Press Play.
+
+With Rojo (Option B), just pull the new files: `rojo serve` picks them up by itself.
 
 ## Every time you come back
 
@@ -280,6 +334,8 @@ Player types  ──►  VaultUI (LocalScript)
                     ▼
                   VaultService (Script, server)
                     │  Confirm, or timer zero: ONE call
+                    │  then plays Wave 1, 2, 3 one at a time ──► VaultEvent to VaultUI (banner, status bar)
+                    │                                         ──► VaultWorld (the vault in the Workspace reacts)
                     ▼
                   SecurityApi  ── HTTPS + x-api-key secret ──►  Cloudflare tunnel  ──►  Express API on the laptop
                     ▲                                                                   │ POST /analyze
@@ -291,7 +347,7 @@ Player types  ──►  VaultUI (LocalScript)
 Rules this follows from the plan:
 
 - **Never trust the client.** The timer, passphrase, attempts and results live on the server. The LocalScript only draws, and every value it sends is checked.
-- **One HTTP call per password.** The meter is local; only Confirm or timer zero reaches the API.
+- **One HTTP call per password.** The meter is local; only Confirm or timer zero reaches the API. The API returns all three waves at once, but the server holds the result back and plays the waves one at a time, so the player experiences them in sequence. The client only receives the full result for the debrief, after the last wave.
 - **Timer zero** submits whatever the player typed. Empty input, or input without the passphrase, fails all three waves without calling the API, and is saved with `password_hmac` missing (stored as null).
 - **HTTP failure:** one automatic retry, then "Can't reach the vault server" with a Retry button. No made-up results. The timer stops once a password is sent, so a slow network never costs the player time.
 - **Retry** gives a new passphrase as a new attempt in the same session. **Finish** (or leaving the game) saves the session.
@@ -300,10 +356,11 @@ Rules this follows from the plan:
 
 ## Checking the Luau code (optional)
 
-`tests/strength.spec.luau` checks Strength against the test vectors in the API README. With the Luau command-line tool (<https://github.com/luau-lang/luau/releases>) installed:
+`tests/strength.spec.luau` checks Strength against the test vectors in the API README, and `tests/mission.spec.luau` checks the capsule and shield counts per wave and the debrief tips. With the Luau command-line tool (<https://github.com/luau-lang/luau/releases>) installed:
 
 ```
 luau roblox/tests/strength.spec.luau
+luau roblox/tests/mission.spec.luau
 ```
 
-It prints `All Strength checks passed.`
+They print `All Strength checks passed.` and `All Mission checks passed.`
