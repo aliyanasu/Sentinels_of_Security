@@ -52,7 +52,7 @@ end
 -- Device messages (design doc, "Phase 1 moments").
 PlanetInfo.MESSAGES = {
 	start = "Find the 10 glowing Data Capsules and bring them to the Vault on the hill.",
-	controls = "Shift to dash. Dash in the air to jump-dash across long gaps.",
+	controls = "Space twice to double jump. Shift to roll, then Space to long jump. Shift in the air to dash.",
 	found = "Capsule found! %d / 10. Bring them to the Vault.",
 	slotted = "%d capsule%s slotted into the Vault. %d / 10 home.",
 	waiting = "The Vault hums softly. It is waiting for all 10 capsules.",

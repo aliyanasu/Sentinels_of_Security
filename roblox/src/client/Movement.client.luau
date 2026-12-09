@@ -2,24 +2,26 @@
 --[[
 	Movement (LocalScript, StarterPlayer > StarterPlayerScripts > SoSClient > Movement)
 
-	The Sentinel's springy movement, on the player's device (Roblox lets each
-	player's device move its own character). It sits on top of Roblox's own
-	controls, so the keyboard, gamepad and mobile thumbstick all keep working,
-	and changes how the character moves:
+	The Sentinel's platformer movement and its springy, code-driven animation, on
+	the player's device (Roblox lets each player's device move its own
+	character). It works in the style of the Roblox Platformer template:
 
-	  - Quick speed-up and stop, and a higher top speed.
-	  - A higher jump when the button is held, a short hop when it is tapped.
-	  - Coyote time: a jump still works a moment after walking off a ledge.
-	  - Jump buffer: a jump pressed just before landing happens on landing.
-	  - A snappier fall.
-	  - Dash: Shift (or gamepad X, or the Dash button on mobile) for a quick burst
-	    forward. Recharges in about 0.6 seconds.
-	  - Jump-dash: dash in the air for a burst in the direction you face. One per
-	    jump, refilled when you land (and in an updraft).
-	  - Updrafts lift you up. Falling off the planet or into the pond puts you back
-	    where you last stood, with a little poof: no death, only reset.
-	  - Juice: a body dip on landing, a lift on jumping, a lean into the run, a dust
-	    puff, a dash trail and a small camera kick.
+	  Run          quick to start, quick to stop, with a bouncy run cycle
+	  Jump         hold for higher, tap for a short hop
+	  Double jump  jump again in the air, with a front flip
+	  Roll         Shift (gamepad X, or the Dash button) on the ground
+	  Long jump    jump during a roll: a big forward dive
+	  Air dash     Shift in the air: a level burst forward, one per jump
+	  Coyote time and jump buffer, so jumps near edges feel fair
+	  Bouncy mushrooms launch you; updrafts lift you
+	  Falling off the planet, into the pond or into goo puts you back where you
+	  last stood, with a poof: no death, only reset
+
+	Animation: with an R6 avatar (Game Settings > Avatar > R6, see the README),
+	Roblox's own walking animation is switched off and every pose is drawn here
+	by turning the six body joints each frame: run, idle breathing, jump, fall,
+	flip, roll, dive, and a squash on landing. On an R15 avatar the moves still
+	work, with Roblox's own animations.
 
 	All the numbers are in ReplicatedStorage > SoSShared > Tuning.
 
@@ -39,35 +41,48 @@ local Shared = ReplicatedStorage:WaitForChild("SoSShared")
 local T = require(Shared:WaitForChild("Tuning"))
 
 local player = Players.LocalPlayer
+local TAU = 2 * math.pi
 
 ---------------------------------------------------------------------------
--- Character state
+-- State
 ---------------------------------------------------------------------------
+
+type Joints = {
+	root: Motor6D?,
+	rightArm: Motor6D?,
+	leftArm: Motor6D?,
+	rightLeg: Motor6D?,
+	leftLeg: Motor6D?,
+}
 
 local character: Model? = nil
 local humanoid: Humanoid? = nil
 local rootPart: BasePart? = nil
-local rootJoint: Motor6D? = nil
-local dashMover: LinearVelocity? = nil
+local joints: Joints = {}
+local isR6 = false
+local mover: LinearVelocity? = nil
 local trail: Trail? = nil
 local dust: ParticleEmitter? = nil
+
+-- What the body is doing right now. "ground" and "air" are normal movement.
+type Action = "ground" | "air" | "roll" | "dash" | "long"
+local action: Action = "ground"
+local actionStart = 0
+local actionDir = Vector3.new(0, 0, -1)
 
 local speed = T.START_SPEED
 local lastGroundedAt = 0
 local jumped = false -- left the ground by jumping (so no coyote jump)
-local jumpCut = false -- the short-hop cut already happened this jump
+local jumpCut = false
+local doubleJumpReady = true
+local airDashReady = true
 local lastJumpPress = -math.huge
-local airDashUsed = false
-local dashing = false
-local lastDashAt = -math.huge
+local lastRollAt = -math.huge
+local flipStart = -math.huge -- the double-jump flip
+local peakFallSpeed = 0
 local lastSafe: CFrame? = nil
 local lastSafeAt = 0
 local resetting = false
-local peakFallSpeed = 0
-
--- Juice springs: a vertical body offset (studs) and a forward lean (radians).
-local dip, dipVel = 0, 0
-local lean, leanVel = 0, 0
 
 local function now(): number
 	return os.clock()
@@ -75,7 +90,6 @@ end
 
 local function screenAllowsMoving(): boolean
 	local s = player:GetAttribute("SoSScreen")
-	-- No mission screens loaded (e.g. VaultUI missing): let the player move.
 	return s == nil or s == "hunt"
 end
 
@@ -84,254 +98,47 @@ local function isAirborne(h: Humanoid): boolean
 	return s == Enum.HumanoidStateType.Freefall or s == Enum.HumanoidStateType.Jumping
 end
 
----------------------------------------------------------------------------
--- Setting up a new character
----------------------------------------------------------------------------
-
-local function findRootJoint(model: Model, root: BasePart): Motor6D?
-	for _, d in model:GetDescendants() do
-		if d:IsA("Motor6D") and d.Part0 == root then
-			return d
-		end
+local function flatDir(v: Vector3, fallback: Vector3): Vector3
+	local f = Vector3.new(v.X, 0, v.Z)
+	if f.Magnitude < 0.05 then
+		f = Vector3.new(fallback.X, 0, fallback.Z)
 	end
-	return nil
-end
-
-local function onCharacter(model: Model)
-	character = model
-	local h = model:WaitForChild("Humanoid", 10)
-	local r = model:WaitForChild("HumanoidRootPart", 10)
-	if not (h and h:IsA("Humanoid") and r and r:IsA("BasePart")) then
-		return
+	if f.Magnitude < 0.01 then
+		return Vector3.new(0, 0, -1)
 	end
-	humanoid = h
-	rootPart = r
-	h.UseJumpPower = true
-	h.JumpPower = T.JUMP_VELOCITY
-	h.WalkSpeed = T.START_SPEED
-	speed = T.START_SPEED
-	jumped, jumpCut, airDashUsed, dashing = false, false, false, false
-	lastSafe = r.CFrame
-	resetting = false
-
-	-- The dash: a velocity mover on the root, switched on for the burst only.
-	local attach = Instance.new("Attachment")
-	attach.Name = "SoSDash"
-	attach.Parent = r
-	local mover = Instance.new("LinearVelocity")
-	mover.Name = "SoSDash"
-	mover.Attachment0 = attach
-	mover.RelativeTo = Enum.ActuatorRelativeTo.World
-	mover.MaxForce = math.huge
-	mover.Enabled = false
-	mover.Parent = r
-	dashMover = mover
-
-	-- The dash trail, from shoulder height to the hips.
-	local a0 = Instance.new("Attachment")
-	a0.Position = Vector3.new(0, 1, 0)
-	a0.Parent = r
-	local a1 = Instance.new("Attachment")
-	a1.Position = Vector3.new(0, -1, 0)
-	a1.Parent = r
-	local tr = Instance.new("Trail")
-	tr.Attachment0 = a0
-	tr.Attachment1 = a1
-	tr.Color = ColorSequence.new(T.TRAIL_COLOR)
-	tr.Transparency = NumberSequence.new(0.3, 1)
-	tr.Lifetime = 0.25
-	tr.LightEmission = 0.4
-	tr.FaceCamera = true
-	tr.Enabled = false
-	tr.Parent = r
-	trail = tr
-
-	-- The dust puff at the feet.
-	local feet = Instance.new("Attachment")
-	feet.Position = Vector3.new(0, -(h.HipHeight + r.Size.Y / 2), 0)
-	feet.Parent = r
-	local p = Instance.new("ParticleEmitter")
-	p.Color = ColorSequence.new(T.DUST_COLOR)
-	p.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 1.8) })
-	p.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-	p.Lifetime = NumberRange.new(0.35, 0.6)
-	p.Speed = NumberRange.new(6, 10)
-	p.SpreadAngle = Vector2.new(80, 5)
-	p.EmissionDirection = Enum.NormalId.Top
-	p.Acceleration = Vector3.new(0, -8, 0)
-	p.Drag = 5
-	p.Rate = 0
-	p.Parent = feet
-	dust = p
-
-	rootJoint = findRootJoint(model, r)
-
-	h.StateChanged:Connect(function(_, new)
-		if new == Enum.HumanoidStateType.Jumping then
-			jumped = true
-			jumpCut = false
-			dip, dipVel = 0, 8 -- a little lift: the "stretch"
-		elseif new == Enum.HumanoidStateType.Landed or new == Enum.HumanoidStateType.Running then
-			if new == Enum.HumanoidStateType.Landed or jumped or peakFallSpeed > 0 then
-				-- Landing juice, scaled by how hard the fall was.
-				if peakFallSpeed >= T.HARD_LANDING_SPEED then
-					local hard = math.clamp(peakFallSpeed / 120, 0.3, 1)
-					dip, dipVel = -T.LAND_DIP * hard, 0
-					if dust then
-						dust:Emit(math.floor(8 + 10 * hard))
-					end
-				end
-				peakFallSpeed = 0
-			end
-			jumped = false
-			airDashUsed = false
-			-- Jump buffer: a jump pressed just before landing.
-			if now() - lastJumpPress <= T.JUMP_BUFFER and screenAllowsMoving() then
-				task.defer(function()
-					if humanoid == h and not isAirborne(h) then
-						h:ChangeState(Enum.HumanoidStateType.Jumping)
-					end
-				end)
-			end
-		end
-	end)
-end
-
-player.CharacterAdded:Connect(onCharacter)
-if player.Character then
-	task.spawn(onCharacter, player.Character)
+	return f.Unit
 end
 
 ---------------------------------------------------------------------------
--- Jumping: coyote time and jump buffer
----------------------------------------------------------------------------
-
-UserInputService.JumpRequest:Connect(function()
-	local h = humanoid
-	if not h or not screenAllowsMoving() then
-		return
-	end
-	local t = now()
-	-- Count only a new press, not the repeats while the button is held.
-	local fresh = t - lastJumpPress > 0.2
-	lastJumpPress = t
-	if not fresh then
-		return
-	end
-	local r = rootPart
-	if r and h:GetState() == Enum.HumanoidStateType.Freefall and not jumped and t - lastGroundedAt <= T.COYOTE_TIME then
-		jumped = true
-		jumpCut = false
-		h:ChangeState(Enum.HumanoidStateType.Jumping)
-		local v = r.AssemblyLinearVelocity
-		r.AssemblyLinearVelocity = Vector3.new(v.X, T.JUMP_VELOCITY, v.Z)
-	end
-end)
-
-local function jumpHeld(h: Humanoid): boolean
-	return h.Jump
-		or UserInputService:IsKeyDown(Enum.KeyCode.Space)
-		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
-end
-
----------------------------------------------------------------------------
--- Dash and jump-dash
+-- Effects
 ---------------------------------------------------------------------------
 
 local camera = workspace.CurrentCamera
 local baseFov = camera.FieldOfView
 
-local function cameraKick()
+local function cameraKick(amount: number)
 	camera = workspace.CurrentCamera
 	if camera.CameraType ~= Enum.CameraType.Custom then
 		return
 	end
-	local out = TweenService:Create(camera, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = baseFov + T.DASH_FOV_KICK })
+	local out = TweenService:Create(camera, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = baseFov + amount })
 	out:Play()
 	out.Completed:Once(function()
-		TweenService:Create(camera, TweenInfo.new(0.35, Enum.EasingStyle.Quad), { FieldOfView = baseFov }):Play()
+		TweenService:Create(camera, TweenInfo.new(0.4, Enum.EasingStyle.Quad), { FieldOfView = baseFov }):Play()
 	end)
 end
 
-local function tryDash()
-	local h, r, mover = humanoid, rootPart, dashMover
-	if not (h and r and mover) or dashing or not screenAllowsMoving() or h.Health <= 0 then
-		return
+local function puff(count: number)
+	if dust then
+		dust:Emit(count)
 	end
-	if now() - lastDashAt < T.DASH_COOLDOWN then
-		return
-	end
-	local inAir = isAirborne(h)
-	if inAir and airDashUsed then
-		return
-	end
+end
 
-	-- Dash where the stick points; standing still, dash the way you face.
-	local d = h.MoveDirection
-	if d.Magnitude < 0.1 then
-		d = r.CFrame.LookVector
-	end
-	d = Vector3.new(d.X, 0, d.Z)
-	if d.Magnitude < 0.01 then
-		return
-	end
-	d = d.Unit
-
-	dashing = true
-	lastDashAt = now()
-	if inAir then
-		airDashUsed = true
-		-- In the air the burst holds you level (plus a little lift), so it carries you across a gap.
-		mover.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-		mover.VectorVelocity = d * T.DASH_SPEED + Vector3.new(0, T.AIR_DASH_LIFT, 0)
-	else
-		-- On the ground only the forward speed is held, so slopes and gravity still work.
-		mover.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
-		mover.LineDirection = d
-		mover.LineVelocity = T.DASH_SPEED
-		if dust then
-			dust:Emit(6)
-		end
-	end
-	mover.Enabled = true
+local function setTrail(on: boolean)
 	if trail then
-		trail.Enabled = true
+		trail.Enabled = on
 	end
-	r.CFrame = CFrame.lookAt(r.Position, r.Position + d)
-	leanVel -= 6
-	cameraKick()
-
-	task.delay(T.DASH_TIME, function()
-		mover.Enabled = false
-		if rootPart == r then
-			local v = r.AssemblyLinearVelocity
-			local keep = d * T.DASH_EXIT_SPEED
-			r.AssemblyLinearVelocity = Vector3.new(keep.X, math.min(v.Y, T.AIR_DASH_LIFT), keep.Z)
-		end
-		speed = T.WALK_SPEED
-		dashing = false
-		task.delay(0.12, function()
-			if trail and not dashing then
-				trail.Enabled = false
-			end
-		end)
-	end)
 end
-
-ContextActionService:BindAction("SoSDash", function(_, state)
-	if state == Enum.UserInputState.Begin then
-		tryDash()
-	end
-	return Enum.ContextActionResult.Pass
-end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonX)
-ContextActionService:SetTitle("SoSDash", "Dash")
-ContextActionService:SetPosition("SoSDash", UDim2.new(1, -170, 1, -70))
-
----------------------------------------------------------------------------
--- Falling off, the pond, and updrafts
----------------------------------------------------------------------------
-
-local poofColor = Color3.fromRGB(246, 238, 220)
 
 local function poof(at: Vector3)
 	local p = Instance.new("Part")
@@ -344,7 +151,7 @@ local function poof(at: Vector3)
 	p.Position = at
 	p.Parent = workspace
 	local e = Instance.new("ParticleEmitter")
-	e.Color = ColorSequence.new(poofColor)
+	e.Color = ColorSequence.new(Color3.fromRGB(250, 240, 222))
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 3) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
 	e.Lifetime = NumberRange.new(0.4, 0.7)
@@ -353,23 +160,349 @@ local function poof(at: Vector3)
 	e.Drag = 4
 	e.Rate = 0
 	e.Parent = p
-	e:Emit(20)
+	e:Emit(22)
 	task.delay(1.5, function()
 		p:Destroy()
 	end)
 end
 
+---------------------------------------------------------------------------
+-- Pose springs: every joint angle chases its target with a little overshoot,
+-- which is what makes the body feel springy.
+---------------------------------------------------------------------------
+
+type Spring = { x: number, v: number }
+local function spring(): Spring
+	return { x = 0, v = 0 }
+end
+local function stepSpring(s: Spring, target: number, dt: number, stiffness: number?, damping: number?)
+	local k = stiffness or 320
+	local c = damping or 20
+	-- Small sub-steps keep the spring stable even when the frame rate drops.
+	local n = math.max(1, math.ceil(dt / (1 / 120)))
+	local h = dt / n
+	for _ = 1, n do
+		s.v += (k * (target - s.x) - c * s.v) * h
+		s.x += s.v * h
+	end
+end
+
+local pose = {
+	rArm = spring(), -- forward swing, radians (+ = forward)
+	lArm = spring(),
+	rLeg = spring(),
+	lLeg = spring(),
+	armOut = spring(), -- arms raised out to the sides
+	lean = spring(), -- body pitch (- = leaning forward)
+	bob = spring(), -- body up/down offset, studs
+	squash = spring(), -- landing dip, studs (springs back)
+}
+local runPhase = 0
+
+---------------------------------------------------------------------------
+-- Setting up a new character
+---------------------------------------------------------------------------
+
+local function motor(parent: Instance?, name: string): Motor6D?
+	local m = parent and parent:FindFirstChild(name)
+	return if m and m:IsA("Motor6D") then m else nil
+end
+
+local function onCharacter(model: Model)
+	character = model
+	local h = model:WaitForChild("Humanoid", 10)
+	local r = model:WaitForChild("HumanoidRootPart", 10)
+	if character ~= model or not (h and h:IsA("Humanoid") and r and r:IsA("BasePart")) then
+		return -- gone already (for example swapped for an R6 avatar)
+	end
+	humanoid = h
+	rootPart = r
+	h.UseJumpPower = true
+	h.JumpPower = T.JUMP_VELOCITY
+	h.WalkSpeed = T.START_SPEED
+	speed = T.START_SPEED
+	action = "ground"
+	jumped, jumpCut, doubleJumpReady, airDashReady = false, false, true, true
+	lastSafe = r.CFrame
+	resetting = false
+
+	isR6 = h.RigType == Enum.HumanoidRigType.R6
+	if isR6 then
+		local torso = model:WaitForChild("Torso", 5)
+		joints = {
+			root = motor(r, "RootJoint"),
+			rightArm = motor(torso, "Right Shoulder"),
+			leftArm = motor(torso, "Left Shoulder"),
+			rightLeg = motor(torso, "Right Hip"),
+			leftLeg = motor(torso, "Left Hip"),
+		}
+		-- Switch off Roblox's walking animation: this script animates the body instead.
+		local animate = model:FindFirstChild("Animate")
+		if animate and animate:IsA("LocalScript") then
+			animate.Disabled = true
+		end
+		for _, j in { joints.rightArm, joints.leftArm, joints.rightLeg, joints.leftLeg } do
+			if j then
+				j.DesiredAngle = 0
+				j.CurrentAngle = 0
+			end
+		end
+		local animator = h:FindFirstChildOfClass("Animator")
+		if animator then
+			for _, track in animator:GetPlayingAnimationTracks() do
+				track:Stop(0)
+			end
+		end
+	else
+		joints = {}
+		warn("[SoS] Your avatar is R15. For the springy animations, set File > Game Settings > Avatar > Avatar Type to R6 (see the README).")
+	end
+
+	-- The mover that drives rolls and dashes.
+	local attach = Instance.new("Attachment")
+	attach.Name = "SoSMove"
+	attach.Parent = r
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "SoSMove"
+	lv.Attachment0 = attach
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.MaxForce = math.huge
+	lv.Enabled = false
+	lv.Parent = r
+	mover = lv
+
+	-- A trail for dashes, rolls and long jumps.
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 1, 0)
+	a0.Parent = r
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, -1, 0)
+	a1.Parent = r
+	local tr = Instance.new("Trail")
+	tr.Attachment0 = a0
+	tr.Attachment1 = a1
+	tr.Color = ColorSequence.new(T.TRAIL_COLOR)
+	tr.Transparency = NumberSequence.new(0.25, 1)
+	tr.Lifetime = 0.3
+	tr.LightEmission = 0.5
+	tr.FaceCamera = true
+	tr.Enabled = false
+	tr.Parent = r
+	trail = tr
+
+	-- Dust at the feet (an R6 root sits 3 studs above the ground).
+	local feet = Instance.new("Attachment")
+	feet.Position = Vector3.new(0, -(if isR6 then 3 else h.HipHeight + r.Size.Y / 2), 0)
+	feet.Parent = r
+	local p = Instance.new("ParticleEmitter")
+	p.Color = ColorSequence.new(T.DUST_COLOR)
+	p.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.8), NumberSequenceKeypoint.new(1, 2) })
+	p.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) })
+	p.Lifetime = NumberRange.new(0.35, 0.65)
+	p.Speed = NumberRange.new(6, 11)
+	p.SpreadAngle = Vector2.new(85, 5)
+	p.EmissionDirection = Enum.NormalId.Top
+	p.Acceleration = Vector3.new(0, -8, 0)
+	p.Drag = 5
+	p.Rate = 0
+	p.Parent = feet
+	dust = p
+
+	h.StateChanged:Connect(function(_, new)
+		if new == Enum.HumanoidStateType.Jumping then
+			jumped = true
+			jumpCut = false
+			pose.bob.v += 6 -- a little lift: the stretch
+		elseif new == Enum.HumanoidStateType.Landed then
+			if peakFallSpeed >= T.HARD_LANDING_SPEED then
+				local hard = math.clamp(peakFallSpeed / 110, 0.35, 1)
+				pose.squash.x = -T.LAND_SQUASH * hard
+				pose.squash.v = 0
+				puff(math.floor(8 + 12 * hard))
+			else
+				pose.squash.v -= 4
+			end
+			peakFallSpeed = 0
+			-- Jump buffer: a jump pressed just before landing.
+			if now() - lastJumpPress <= T.JUMP_BUFFER and screenAllowsMoving() then
+				task.defer(function()
+					if humanoid == h and not isAirborne(h) then
+						h:ChangeState(Enum.HumanoidStateType.Jumping)
+					end
+				end)
+			end
+		end
+	end)
+
+	print(`[SoS] Movement ready ({if isR6 then "R6, springy animations on" else "R15, Roblox animations"}).`)
+end
+
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then
+	task.spawn(onCharacter, player.Character)
+end
+
+---------------------------------------------------------------------------
+-- Moves
+---------------------------------------------------------------------------
+
+local function endAction()
+	if mover then
+		mover.Enabled = false
+	end
+	setTrail(false)
+	action = if humanoid and isAirborne(humanoid) then "air" else "ground"
+end
+
+local function doubleJump(r: BasePart)
+	doubleJumpReady = false
+	local v = r.AssemblyLinearVelocity
+	r.AssemblyLinearVelocity = Vector3.new(v.X, T.DOUBLE_JUMP_VELOCITY, v.Z)
+	flipStart = now()
+	jumped = true
+	jumpCut = true -- the double jump is always full height
+	puff(6)
+end
+
+local function longJump(h: Humanoid, r: BasePart)
+	local d = actionDir
+	if mover then
+		mover.Enabled = false
+	end
+	action = "long"
+	actionStart = now()
+	jumped = true
+	jumpCut = true
+	doubleJumpReady = false -- a long jump is already a big move (the air dash still works)
+	h:ChangeState(Enum.HumanoidStateType.Jumping)
+	r.AssemblyLinearVelocity = d * T.LONG_JUMP_FORWARD + Vector3.new(0, T.LONG_JUMP_UP, 0)
+	r.CFrame = CFrame.lookAt(r.Position, r.Position + d)
+	setTrail(true)
+	cameraKick(T.DASH_FOV_KICK)
+	puff(10)
+end
+
+UserInputService.JumpRequest:Connect(function()
+	local h, r = humanoid, rootPart
+	if not (h and r) or not screenAllowsMoving() or h.Health <= 0 then
+		return
+	end
+	local t = now()
+	-- Count only a new press, not the repeats while the button is held.
+	local fresh = t - lastJumpPress > 0.2
+	lastJumpPress = t
+	if not fresh then
+		return
+	end
+	if action == "roll" then
+		longJump(h, r)
+		return
+	end
+	if not isAirborne(h) then
+		return -- an ordinary jump: Roblox does it
+	end
+	if not jumped and t - lastGroundedAt <= T.COYOTE_TIME then
+		-- Coyote time: just walked off a ledge.
+		jumped = true
+		jumpCut = false
+		h:ChangeState(Enum.HumanoidStateType.Jumping)
+		local v = r.AssemblyLinearVelocity
+		r.AssemblyLinearVelocity = Vector3.new(v.X, T.JUMP_VELOCITY, v.Z)
+	elseif doubleJumpReady and action ~= "dash" then
+		doubleJump(r)
+	end
+end)
+
+local function jumpHeld(h: Humanoid): boolean
+	return h.Jump
+		or UserInputService:IsKeyDown(Enum.KeyCode.Space)
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonA)
+end
+
+local function tryShift()
+	local h, r, m = humanoid, rootPart, mover
+	if not (h and r and m) or not screenAllowsMoving() or h.Health <= 0 then
+		return
+	end
+	if action == "roll" or action == "dash" then
+		return
+	end
+	local d = flatDir(h.MoveDirection, r.CFrame.LookVector)
+
+	if isAirborne(h) or action == "long" then
+		-- Air dash: one per jump, held level so it carries you across a gap.
+		if not airDashReady then
+			return
+		end
+		airDashReady = false
+		action = "dash"
+		actionDir = d
+		actionStart = now()
+		r.CFrame = CFrame.lookAt(r.Position, r.Position + d)
+		m.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		m.VectorVelocity = d * T.AIR_DASH_SPEED + Vector3.new(0, T.AIR_DASH_LIFT, 0)
+		m.Enabled = true
+		setTrail(true)
+		cameraKick(T.DASH_FOV_KICK)
+		task.delay(T.AIR_DASH_TIME, function()
+			if action == "dash" and rootPart == r then
+				endAction()
+				local v = r.AssemblyLinearVelocity
+				r.AssemblyLinearVelocity = Vector3.new(d.X * T.DASH_EXIT_SPEED, math.min(v.Y, 0), d.Z * T.DASH_EXIT_SPEED)
+				speed = T.WALK_SPEED
+			end
+		end)
+	else
+		-- Roll: a quick ground dash. Jump during it for a long jump.
+		if now() - lastRollAt < T.ROLL_COOLDOWN then
+			return
+		end
+		lastRollAt = now()
+		action = "roll"
+		actionDir = d
+		actionStart = now()
+		r.CFrame = CFrame.lookAt(r.Position, r.Position + d)
+		m.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
+		m.LineDirection = d
+		m.LineVelocity = T.ROLL_SPEED
+		m.Enabled = true
+		setTrail(true)
+		puff(8)
+		cameraKick(T.DASH_FOV_KICK * 0.6)
+		task.delay(T.ROLL_TIME, function()
+			if action == "roll" and rootPart == r then
+				endAction()
+				local v = r.AssemblyLinearVelocity
+				r.AssemblyLinearVelocity = Vector3.new(d.X * T.DASH_EXIT_SPEED, v.Y, d.Z * T.DASH_EXIT_SPEED)
+				speed = T.WALK_SPEED
+			end
+		end)
+	end
+end
+
+ContextActionService:BindAction("SoSDash", function(_, state)
+	if state == Enum.UserInputState.Begin then
+		tryShift()
+	end
+	return Enum.ContextActionResult.Pass
+end, true, Enum.KeyCode.LeftShift, Enum.KeyCode.RightShift, Enum.KeyCode.ButtonX)
+pcall(function()
+	ContextActionService:SetTitle("SoSDash", "Dash")
+	ContextActionService:SetPosition("SoSDash", UDim2.new(1, -170, 1, -70))
+end)
+
+---------------------------------------------------------------------------
+-- The world: resets, liquids, updrafts, bouncy mushrooms
+---------------------------------------------------------------------------
+
 local function resetToSafe()
-	local r, h = rootPart, humanoid
-	if not (r and h) or resetting then
+	local r = rootPart
+	if not r or resetting then
 		return
 	end
 	resetting = true
 	local target = lastSafe or r.CFrame
-	if dashMover then
-		dashMover.Enabled = false
-	end
-	dashing = false
+	endAction()
 	r.AssemblyLinearVelocity = Vector3.zero
 	if character then
 		character:PivotTo(target + Vector3.new(0, 2, 0))
@@ -381,7 +514,8 @@ local function resetToSafe()
 	end)
 end
 
-local function inWater(pos: Vector3): boolean
+-- Water and goo: round pools tagged "SoSWater" with Radius and Top attributes.
+local function inLiquid(pos: Vector3): boolean
 	for _, w in CollectionService:GetTagged("SoSWater") do
 		if w:IsA("BasePart") then
 			local radius = w:GetAttribute("Radius")
@@ -397,7 +531,7 @@ local function inWater(pos: Vector3): boolean
 	return false
 end
 
--- Returns the upward speed an updraft wants at this point, or nil if not in one.
+-- The upward speed an updraft wants at this point, or nil if not in one.
 local function updraftAt(pos: Vector3): number?
 	for _, u in CollectionService:GetTagged("SoSUpdraft") do
 		if u:IsA("BasePart") then
@@ -407,11 +541,25 @@ local function updraftAt(pos: Vector3): number?
 			if type(radius) == "number" and type(bottom) == "number" and type(top) == "number" then
 				local flat = Vector3.new(pos.X - u.Position.X, 0, pos.Z - u.Position.Z)
 				if flat.Magnitude < radius and pos.Y > bottom and pos.Y < top + 2 then
-					-- Full lift low down, easing off near the top so you float there.
 					return T.UPDRAFT_SPEED * math.clamp((top - pos.Y) / 12, 0, 1)
 				end
 			end
 		end
+	end
+	return nil
+end
+
+local rayParams = RaycastParams.new()
+rayParams.FilterType = Enum.RaycastFilterType.Exclude
+
+-- The part under the player's feet, if any.
+local function floorPart(r: BasePart): BasePart?
+	if character then
+		rayParams.FilterDescendantsInstances = { character }
+	end
+	local hit = workspace:Raycast(r.Position, Vector3.new(0, -4.5, 0), rayParams)
+	if hit and hit.Instance:IsA("BasePart") then
+		return hit.Instance
 	end
 	return nil
 end
@@ -426,6 +574,8 @@ end
 -- Every frame, right after Roblox reads the controls
 ---------------------------------------------------------------------------
 
+local lastBounceAt = 0
+
 local function step(dt: number)
 	local h, r = humanoid, rootPart
 	if not (h and r) or h.Health <= 0 then
@@ -436,6 +586,9 @@ local function step(dt: number)
 		h.WalkSpeed = 0
 		h.JumpPower = 0
 		speed = T.START_SPEED
+		if action ~= "ground" and action ~= "air" then
+			endAction()
+		end
 		return
 	end
 	h.JumpPower = T.JUMP_VELOCITY
@@ -445,6 +598,17 @@ local function step(dt: number)
 	local grounded = not airborne and h.FloorMaterial ~= Enum.Material.Air
 	if grounded then
 		lastGroundedAt = t
+		jumped = false
+		doubleJumpReady = true
+		airDashReady = true
+		if action == "air" then
+			action = "ground"
+		elseif action == "long" and t - actionStart > 0.15 then
+			action = "ground"
+			setTrail(false)
+		end
+	elseif action == "ground" then
+		action = "air"
 	end
 
 	-- Running: a quick ramp up to full speed, and an instant stop.
@@ -454,7 +618,9 @@ local function step(dt: number)
 	else
 		speed = T.START_SPEED
 	end
-	if not dashing then
+	if action == "long" then
+		h.WalkSpeed = T.LONG_JUMP_FORWARD -- keep the dive's speed while steering
+	elseif action ~= "roll" and action ~= "dash" then
 		h.WalkSpeed = speed
 	end
 
@@ -462,23 +628,37 @@ local function step(dt: number)
 	local vy = v.Y
 	local changed = false
 
-	-- Short hop: let go of jump while still rising and the jump is cut short.
-	if jumped and not jumpCut and vy > 0 and not dashing and not jumpHeld(h) then
+	-- Short hop: let go of jump while still rising.
+	if jumped and not jumpCut and vy > 0 and action == "air" and not jumpHeld(h) then
 		vy *= T.JUMP_CUT
 		jumpCut = true
 		changed = true
 	end
 
-	-- Updrafts lift you, and give back the jump-dash.
+	-- Bouncy mushrooms launch you high, with a flip.
+	if grounded and t - lastBounceAt > 0.3 then
+		local floor = floorPart(r)
+		if floor and CollectionService:HasTag(floor, "SoSBouncy") then
+			lastBounceAt = t
+			h:ChangeState(Enum.HumanoidStateType.Jumping)
+			vy = T.BOUNCE_VELOCITY
+			changed = true
+			jumpCut = true
+			pose.squash.x = -0.8
+			flipStart = t
+		end
+	end
+
+	-- Updrafts lift you and give your moves back.
 	local lift = updraftAt(r.Position)
 	if lift then
-		airDashUsed = false
+		doubleJumpReady = true
+		airDashReady = true
 		if vy < lift then
 			vy = math.min(lift, vy + 220 * dt)
 			changed = true
 		end
-	elseif airborne and vy < 0 and not dashing then
-		-- A snappier fall.
+	elseif airborne and vy < 0 and action ~= "dash" then
 		vy = math.max(-T.MAX_FALL_SPEED, vy - T.FALL_EXTRA_GRAVITY * dt)
 		changed = true
 	end
@@ -489,57 +669,109 @@ local function step(dt: number)
 		r.AssemblyLinearVelocity = Vector3.new(v.X, vy, v.Z)
 	end
 
-	-- Where to put the player back if they fall: the last place they stood on solid ground.
+	-- Where to put the player back if they fall: the last solid place they stood.
 	local pos = r.Position
-	if grounded and not dashing and t - lastSafeAt > 0.25 and not inWater(pos) then
-		lastSafe = r.CFrame
-		lastSafeAt = t
+	if grounded and action == "ground" and t - lastSafeAt > 0.25 and not inLiquid(pos) then
+		local floor = floorPart(r)
+		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") then
+			lastSafe = r.CFrame
+			lastSafeAt = t
+		end
 	end
-	if pos.Y < resetHeight() or (grounded and inWater(pos)) then
+	if pos.Y < resetHeight() or (grounded and inLiquid(pos)) then
 		resetToSafe()
 	end
 
-	-- Juice springs: settle the dip and lean back to zero.
-	local target = if moving and grounded then -0.08 * (speed / T.WALK_SPEED) else 0
-	dipVel += (-160 * dip - 14 * dipVel) * dt
-	dip += dipVel * dt
-	leanVel += (-140 * (lean - target) - 12 * leanVel) * dt
-	lean += leanVel * dt
-	dip = math.clamp(dip, -1.2, 0.8)
-	lean = math.clamp(lean, -0.5, 0.3)
+	---------------------------------------------------------------------
+	-- Pose targets (R6). Angles in radians; + swings a limb forward.
+	---------------------------------------------------------------------
+	local horizontal = Vector3.new(v.X, 0, v.Z).Magnitude
+	local runAmount = if grounded and action == "ground" then math.clamp(horizontal / T.WALK_SPEED, 0, 1) else 0
+	runPhase += dt * T.RUN_CYCLE * (0.4 + 0.6 * runAmount)
+	local swing = math.sin(runPhase) * T.RUN_SWING * runAmount
+	local breathe = math.sin(t * 2.2)
+
+	local rArm, lArm, rLeg, lLeg, armOut, lean, bob = 0, 0, 0, 0, 0, 0, 0
+	if action == "roll" then
+		rArm, lArm, rLeg, lLeg = 2.4, 2.4, 1.7, 1.7
+	elseif action == "dash" then
+		rArm, lArm, rLeg, lLeg, armOut, lean = -1.3, -1.3, -0.5, -0.3, 0.3, -1.25
+	elseif action == "long" then
+		rArm, lArm, rLeg, lLeg, armOut, lean = 3, 3, -0.6, -0.4, 0.15, -1.2
+	elseif airborne then
+		if vy > 5 then
+			-- Rising: arms up, one knee tucked.
+			rArm, lArm, rLeg, lLeg, armOut, lean = 2.7, 2.2, 0.9, -0.3, 0.5, -0.1
+		else
+			-- Falling: arms out for balance, legs ready to land.
+			rArm, lArm, rLeg, lLeg, armOut, lean = 0.5, 0.3, 0.4, 0.1, 1.3, 0.05
+		end
+	elseif runAmount > 0.05 then
+		rArm, lArm = swing, -swing
+		rLeg, lLeg = -swing, swing
+		armOut = 0.15
+		lean = -0.18 * runAmount
+		bob = math.abs(math.sin(runPhase)) * T.RUN_BOUNCE * runAmount
+	else
+		-- Idle: a slow breathing bounce and a little sway.
+		rArm, lArm = 0.06 * breathe, 0.06 * breathe
+		armOut = 0.08 + 0.04 * breathe
+		bob = 0.06 * breathe
+	end
+
+	local k = if action == "ground" and runAmount > 0.05 then 520 else 300
+	stepSpring(pose.rArm, rArm, dt, k)
+	stepSpring(pose.lArm, lArm, dt, k)
+	stepSpring(pose.rLeg, rLeg, dt, k)
+	stepSpring(pose.lLeg, lLeg, dt, k)
+	stepSpring(pose.armOut, armOut, dt)
+	stepSpring(pose.lean, lean, dt, 260, 18)
+	stepSpring(pose.bob, bob, dt, 400, 22)
+	stepSpring(pose.squash, 0, dt, 180, 10)
 end
 
 RunService:BindToRenderStep("SoSMovement", Enum.RenderPriority.Input.Value + 1, step)
 
--- Apply the dip and lean to the body after animations have played, so they add to them.
--- If no animation rewrote the joint since last frame, last frame's offset is taken off
--- first, so the offsets never pile up.
-local lastWritten: CFrame? = nil
-local lastUndo = CFrame.identity
+---------------------------------------------------------------------------
+-- Drawing the pose: after Roblox's animation step, turn each joint.
+---------------------------------------------------------------------------
+
+local function setLimb(j: Motor6D?, forward: number, out: number, mirror: boolean)
+	if not j then
+		return
+	end
+	-- R6 limbs swing about their joint's Z axis; the left side is mirrored.
+	local a = if mirror then -forward else forward
+	j.Transform = CFrame.Angles(-out, 0, a)
+end
+
 RunService.PreSimulation:Connect(function()
-	local j, r, h = rootJoint, rootPart, humanoid
-	if not (j and r and h) or j.Parent == nil then
-		lastWritten = nil
+	local h, r = humanoid, rootPart
+	if not (isR6 and h and r) then
 		return
 	end
-	local current = j.Transform
-	if lastWritten and current:FuzzyEq(lastWritten, 1e-4) then
-		current = lastUndo * current
-	end
-	if math.abs(dip) < 0.001 and math.abs(lean) < 0.001 then
-		if lastWritten then
-			j.Transform = current
-			lastWritten = nil
+	local t = now()
+	setLimb(joints.rightArm, pose.rArm.x, pose.armOut.x, false)
+	setLimb(joints.leftArm, pose.lArm.x, pose.armOut.x, true)
+	setLimb(joints.rightLeg, pose.rLeg.x, 0.05, false)
+	setLimb(joints.leftLeg, pose.lLeg.x, 0.05, true)
+
+	local root = joints.root
+	if root then
+		-- Body offset in the root's own space: bob, squash and lean...
+		local offset = CFrame.new(0, pose.bob.x + pose.squash.x, 0) * CFrame.Angles(pose.lean.x, 0, 0)
+		-- ...plus a whole-body spin for the double-jump flip...
+		local flipT = (t - flipStart) / 0.42
+		if flipT >= 0 and flipT < 1 then
+			local e = 1 - (1 - flipT) ^ 2
+			offset *= CFrame.Angles(-TAU * e, 0, 0)
 		end
-		return
+		-- ...or a tucked forward roll.
+		if action == "roll" then
+			local p = math.clamp((t - actionStart) / T.ROLL_TIME, 0, 1)
+			offset = CFrame.new(0, -0.6 * math.sin(p * math.pi), 0) * CFrame.Angles(-TAU * p, 0, 0)
+		end
+		local c0 = root.C0
+		root.Transform = c0:Inverse() * offset * c0
 	end
-	-- Pivot at the feet, worked out in the root's own space, then turned into the joint's space.
-	local feet = h.HipHeight + r.Size.Y / 2
-	local offset = CFrame.new(0, -feet + dip, 0) * CFrame.Angles(lean, 0, 0) * CFrame.new(0, feet, 0)
-	local c0 = j.C0
-	local inJointSpace = c0:Inverse() * offset * c0
-	local written = inJointSpace * current
-	j.Transform = written
-	lastWritten = written
-	lastUndo = inJointSpace:Inverse()
 end)

@@ -224,7 +224,7 @@ local briefBody = label(briefing, 16)
 briefBody.Text = table.concat({
 	"Sentinel, the Vault's safety system flung all <b>10 Data Capsules</b> across this little planet. Find every one and bring them home to the <b>Vault on the hill</b>.",
 	"",
-	"<b>Move</b> with WASD or the thumbstick, <b>jump</b> with Space, and <b>dash</b> with Shift. Dash in the air to jump-dash across long gaps.",
+	"<b>Move</b> with WASD or the thumbstick. <b>Space</b> jumps, press it again in the air to <b>double jump</b>. <b>Shift</b> rolls; jump during a roll for a <b>long jump</b>. Shift in the air is an <b>air dash</b>.",
 	"",
 	"Once all 10 are home, you lock the Vault. You will get a <b>passphrase</b>: a word your password must contain. Build the rest of the password around it. You have <b>60 seconds</b>, and when time runs out, whatever you have typed is used.",
 	"",

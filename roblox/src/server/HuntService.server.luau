@@ -285,9 +285,46 @@ end
 -- Players
 ---------------------------------------------------------------------------
 
+-- Backup for the R6 setting: if the place still spawns R15 avatars, swap each new
+-- avatar for an R6 one with the same look. (Game Settings > Avatar > R6 is better:
+-- it skips this swap.)
+local function forceR6(player: Player, character: Model)
+	if not Config.FORCE_R6 then
+		return
+	end
+	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+	if not humanoid or humanoid.RigType == Enum.HumanoidRigType.R6 then
+		return
+	end
+	task.wait() -- let Roblox finish placing the avatar first
+	if player.Character ~= character or not character.Parent then
+		return
+	end
+	local ok, err = pcall(function()
+		local description = humanoid:GetAppliedDescription()
+		local r6 = Players:CreateHumanoidModelFromDescription(description, Enum.HumanoidRigType.R6)
+		r6.Name = player.Name
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		local where = if root then root.CFrame else CFrame.new(0, 20, 0)
+		r6:PivotTo(where)
+		player.Character = r6
+		r6.Parent = workspace
+		character:Destroy()
+	end)
+	if not ok then
+		warn("[SoS] Could not switch your avatar to R6 (" .. tostring(err) .. "). Set File > Game Settings > Avatar > Avatar Type to R6.")
+	end
+end
+
 local function onPlayer(player: Player)
 	-- Shift is the dash key, so turn off Roblox's Shift Lock for this game.
 	player.DevEnableMouseLock = false
+	player.CharacterAdded:Connect(function(character)
+		forceR6(player, character)
+	end)
+	if player.Character then
+		task.spawn(forceR6, player, player.Character)
+	end
 	hunts[player] = newHunt()
 	publish(player, hunts[player])
 end

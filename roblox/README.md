@@ -48,7 +48,7 @@ What each one does:
 - **Strength**: the entropy maths (equations 1 and 2), the strength label, the password rules and the "fail all waves" result. Both the server and the meter use it.
 - **Mission**: the words the game shows about the attacks: what each wave does, why a wave got in, how many capsules are left after each wave, the outcome titles and the debrief tips.
 - **PlanetInfo**: the names of the zones and the 10 capsules, and the short device messages ("Capsule found! 3 / 10"). Rename anything here.
-- **Tuning**: every number for how the Sentinel moves: speed, jump, dash, jump-dash. It is in ReplicatedStorage because movement runs on the player's device.
+- **Tuning**: every number for how the Sentinel moves: speed, jump, double jump, roll, long jump, air dash, bounce and the animation springs. It is in ReplicatedStorage because movement runs on the player's device.
 - **Config**: the tunnel address, the wave timings, the planet size and the hunt settings. **The main file you edit.**
 - **SecurityApi**: sends requests to the API (`/health`, `/analyze`, `/uat/score`) with the API key, and retries once if the network fails.
 - **Passphrases**: the same 1,024 words as `api/data/passphrases.txt`. It is generated, so don't edit it by hand (run `npm run build:roblox` in `api/` after changing the .txt file).
@@ -58,7 +58,7 @@ What each one does:
 - **VaultService**: the server side of the mission. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, then plays the waves one at a time, keeps the attempts, and saves the session.
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
-- **Movement**: the springy movement: quick starts and stops, a higher jump when you hold the button, dash (Shift) and jump-dash (Shift in the air), and putting you back where you stood if you fall off the planet or into the pond.
+- **Movement**: the springy, Platformer-style movement on an R6 avatar: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -223,7 +223,8 @@ Experience Settings only work for a published place.
 1. If you have not published yet: **File > Publish to Roblox**, and give it a name.
 2. Open **File > Experience Settings** (on older Studio versions this is **Home > Game Settings**).
 3. Click **Security** and switch on **Allow HTTP Requests**. Click **Save**.
-4. While you are in Experience Settings, the plan recommends setting **Places > Max Players** (or **Basic Info**, depending on your version) to **1**, so each server holds one player's mission.
+4. Click **Avatar** and set **Avatar Type** (sometimes called **Rig Type**) to **R6**. Click **Save**. Everyone then plays as the same classic blocky avatar, which is what the springy moves and animations are made for. (If you skip this, the game swaps avatars to R6 by itself when they spawn, but the setting is quicker and cleaner.)
+5. While you are in Experience Settings, the plan recommends setting **Places > Max Players** (or **Basic Info**, depending on your version) to **1**, so each server holds one player's mission.
 
 ### 5b. Add the API key as a secret
 
@@ -277,8 +278,8 @@ Your laptop, the API and the tunnel must be running whenever someone plays. If y
 ### What you should see when you press Play
 
 1. **Welcome.** A card over a soft, pastel sky. Type a participant code such as `TEST01` and click **Continue**. This screen is for your study, not the story: the code is how each player's results are stored without their name, and it shows the "never type your real password" warning before anyone types anything. Give each UAT participant their code on paper. Your character stands still while a card is up.
-2. **Mission briefing.** The capsules have been scattered, how to move (WASD, Space, Shift to dash), and the three attacks that will come once you lock the Vault. Click **Start the hunt**.
-3. **The hunt.** You stand in the **Landing Meadow**, among flowers, with a round cream-and-navy spaceship parked behind you. Ahead, a path of pale stepping stones leads up **Vault Hill** to the Vault: a round stone drum with a gold ring, ringed by glowing standing stones. In the bottom-left corner the **Sentinel device** says `Capsules 0 / 10`. Each capsule glows gold, bobs and spins, and has a faint column of light above it so you can spot it from far away. The first one is lying in the flowers just ahead and to the right of where you start.
+2. **Mission briefing.** The capsules have been scattered, how to move (WASD, Space to jump and double jump, Shift to roll and dash), and the three attacks that will come once you lock the Vault. Click **Start the hunt**.
+3. **The hunt.** You stand on a sandy road in the **Landing Meadow**, between flower fields and fences, with a round cream-and-navy spaceship parked behind you. The world is bright and full: round and tiered trees, bushes, rocks, flowers, mushrooms, crystals and rolling hills everywhere. A **ring road** with lanterns loops through every zone, and straight roads run from each zone up **Vault Hill** to the Vault (a round stone drum with a gold ring, ringed by glowing standing stones). Wooden **signposts** at every fork point the way. In the bottom-left corner the **Sentinel device** says `Capsules 0 / 10`. Each capsule glows gold, bobs and spins, and has a faint column of light above it so you can spot it from far away. The first one is lying in the flowers just ahead and to the right of where you start.
    - Walk into a capsule to pick it up. A message says **"Capsule found! 1 / 10. Bring them to the Vault."** and the capsule follows you as a little glowing orb.
    - Walk up to the Vault: every capsule you carry flies into its holder at once, and the planet gets a little more colourful (it starts slightly grey and heals as capsules come home).
    - At the Vault with nothing to slot in, the device says **"The Vault hums softly. It is waiting for all 10 capsules."**
@@ -296,14 +297,20 @@ Your laptop, the API and the tunnel must be running whenever someone plays. If y
 
 ### How to move
 
+The moves work like Roblox's Platformer template, with a springy, bouncy feel. You should see your avatar's arms and legs swing as you run, squash when you land hard, flip on a double jump and curl into a ball when it rolls.
+
 | Move | Keyboard | Gamepad | Mobile |
 |---|---|---|---|
 | Run | WASD or arrow keys | Left stick | Thumbstick |
 | Jump (hold for higher, tap for a short hop) | Space | A | Jump button |
-| Dash: a quick burst, about 4 to 5 body lengths | Shift | X | **Dash** button |
-| Jump-dash: dash in the air to cross a long gap | Space, then Shift | A, then X | Jump, then Dash |
+| Double jump, with a flip | Space again in the air | A again | Jump again |
+| Roll: a fast burst along the ground | Shift | X | **Dash** button |
+| Long jump: low and very far | Shift, then Space while rolling | X, then A | Dash, then Jump |
+| Air dash: a straight burst in the air | Shift in the air | X in the air | Dash in the air |
 
-One jump-dash per jump; landing gives it back. Running is springy: you reach full speed almost at once and stop as soon as you let go. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens.
+One double jump and one air dash per jump; landing gives them back, and so does an updraft. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens. **Pink-spotted bouncy mushrooms** throw you high into the air. **Goo** (the purple glowing liquid in the cave) and the pond water put you back where you last stood.
+
+When you press Play, the Output window should say `[SoS] Movement ready (R6, springy animations on).` If it says R15, see Troubleshooting.
 
 ### Where the capsules are
 
@@ -312,17 +319,17 @@ You don't need this to play (the light columns show the way), but it helps when 
 | # | Capsule | Where | How to reach it in Stage 1 |
 |---|---|---|---|
 | 1 | Meadow Capsule | Landing Meadow | In the flowers, a few steps from where you start |
-| 2 | Stepping Stone Capsule | Glowpond | Hop across the lily pads and stones to the tiny island. One gap is wider: jump, then dash |
-| 3 | Treetop Capsule | Whisper Woods | Climb the spiral of branches around the Great Tree to the top |
-| 4 | Fuzzling Capsule | Whisper Woods | At the Fuzzling camp beside the Great Tree, among four fluffy Fuzzlings |
-| 5 | Cave Capsule | Echo Cave | At the end of the dark tunnel, over the glowing pool |
-| 6 | Mushroom Capsule | Shroom Marsh | Hop up the staircase of giant mushrooms to the high rock |
-| 7 | Waterfall Capsule | Glowpond | Hidden behind the waterfall on the far side of the pond. Follow the sparkles |
-| 8 | Cliff Capsule | Breezy Cliffs | Climb the ledges up the cliff. One long gap needs a **jump-dash** |
-| 9 | Peekaboo Capsule | Shroom Marsh | Behind the biggest mushroom, near the edge of the marsh |
-| 10 | Sky Islet Capsule | Sky Islet | From the top of the cliffs, step into the wind column (the updraft) and float up, then drift onto the floating islet |
+| 2 | Stepping Stone Capsule | Glowpond | Hop across small lily pads and stones to the tiny island. One gap is much wider: double jump, or double jump then air dash |
+| 3 | Treetop Capsule | Whisper Woods | Climb the spiral of small branches around the Great Tree. Most steps are a jump; every fourth one is higher and needs a double jump |
+| 4 | Fuzzling Capsule | Whisper Woods | At the Fuzzling camp, inside a ring of stacked logs: jump over the logs |
+| 5 | Cave Capsule | Echo Cave | At the end of the dark tunnel. The floor is glowing goo: hop along the stepping rocks |
+| 6 | Mushroom Capsule | Shroom Marsh | Hop up the staircase of giant mushrooms to the high rock. Two steps are tall and need a double jump |
+| 7 | Waterfall Capsule | Glowpond | Hidden behind the waterfall on the far side of the pond. Follow the sparkles round the shore |
+| 8 | Cliff Capsule | Breezy Cliffs | On a wide ledge halfway up the spiral of small ledges. Two long gaps need a double jump and an air dash |
+| 9 | Peekaboo Capsule | Shroom Marsh | On top of the biggest pink mushroom. It is too tall to jump: find the bouncy mushroom next to it |
+| 10 | Sky Islet Capsule | Sky Islet | At the top of the cliffs, step into the wind column (the updraft) and float up, then hop across three floating stones to the islet |
 
-Stage 1 is the **greybox**: every capsule sits at its spot with a simple way to reach it. Stage 2 turns each spot into its real challenge (Fuzzlings who want a Glowberry, Batlings in the cave, wind and crumbling rocks on the cliffs, the Peeper, spinning logs) and adds checkpoints, bounce pads and the side challenges.
+I checked outside Studio that every capsule can be reached with these moves. Stage 2 adds the story parts of each challenge (Fuzzlings who want a Glowberry, Batlings in the cave, wind and crumbling rocks on the cliffs, the Peeper, spinning logs) plus checkpoints and the side challenges.
 
 ### Passwords to try
 
@@ -346,14 +353,17 @@ In **Config** (ServerScriptService > SoSServer):
 - `PLANET_SCALE`: the size of the planet. `1` matches the design doc (about 3 minutes to run straight across). Try `0.6` if it feels too big. Everything moves with it.
 - `REQUIRE_ALL_CAPSULES`: set to `false` to skip the hunt while you test the lock screen: **Start the hunt** then goes straight to the **Lock the vault** card. Set it back to `true` before the UAT.
 - `CAPSULE_PICKUP_RADIUS`, `VAULT_SLOT_RADIUS`: how close you must get to pick up a capsule and to slot them into the Vault.
+- `FORCE_R6`: swaps R15 avatars for R6 ones when they spawn, in case the Avatar setting (step 5a) was missed. Leave it `true`.
 - `CAPSULE_BEACONS`: `false` hides the light columns above the capsules (harder to find).
 - `WAVE_ATTACK_SECONDS`, `WAVE_RESULT_SECONDS`, `WAVE_INTRO_SECONDS` and `OUTCOME_SECONDS`: how long each part of the wave playback lasts.
 
-In **Tuning** (ReplicatedStorage > SoSShared): `WALK_SPEED`, `JUMP_VELOCITY`, `DASH_SPEED`, `DASH_TIME`, `DASH_COOLDOWN` and the rest. Each line says what it does. Change a number and press Play again.
+In **Tuning** (ReplicatedStorage > SoSShared): `WALK_SPEED`, `JUMP_VELOCITY`, `DOUBLE_JUMP_VELOCITY`, `ROLL_SPEED`, `LONG_JUMP_FORWARD`, `AIR_DASH_SPEED`, `BOUNCE_VELOCITY`, the animation springs and the rest. Each line says what it does. Change a number and press Play again.
 
 In **PlanetInfo** (ReplicatedStorage > SoSShared): the zone and capsule names, and the device messages.
 
 ## Updating to Stage 1: the planet and the hunt
+
+**Already pasted the first version of this update?** Paste the new version over these **seven** scripts: **Planet**, **Movement**, **Tuning**, **PlanetInfo**, **HuntService**, **Config** and **VaultUI** (then put your tunnel address back in Config). Also set the avatar to **R6**: **File > Experience Settings > Avatar > Avatar Type: R6**, then **Save**.
 
 If you already set up the core loop (PR 3), you only need this. Your API, tunnel, secret and HTTP setting stay as they are.
 
@@ -373,7 +383,8 @@ If you already set up the core loop (PR 3), you only need this. Your API, tunnel
 2. Paste the new version over these **four** existing scripts: **Config**, **VaultService**, **VaultWorld** and **VaultUI**.
 3. In **Config**, put your current tunnel address back in `API_BASE_URL` (pasting the new file replaced it).
 4. Check the Explorer matches the tree in [Option A](#option-a-copy-and-paste-easiest-no-extra-tools). Names must match exactly, including capitals, and the type matters: **HuntService** is a Script, **Movement** and **HuntHUD** are LocalScripts.
-5. Press **Play**. See [What you should see when you press Play](#what-you-should-see-when-you-press-play).
+5. Set the avatar to R6: **File > Experience Settings > Avatar > Avatar Type: R6**, then **Save** (on older Studio, **Home > Game Settings > Avatar**).
+6. Press **Play**. See [What you should see when you press Play](#what-you-should-see-when-you-press-play).
 
 You don't need to delete anything from your place. When the game runs, the code removes the template's **Baseplate**, switches off any other **SpawnLocation** so you land in the Landing Meadow, and ignores an old `VaultSpot` part if you made one (you can delete it). Your saved place is not changed by this.
 
@@ -403,8 +414,10 @@ The secrets and the HTTP setting stay saved; you don't need to redo step 5.
 | `Infinite yield possible on ... WaitForChild("PlanetInfo")` (or `Tuning`, `StartHunt`, `HuntEvent`, `SoSCapsules`) | A new script is missing, misnamed, in the wrong folder, or the wrong type | Step 1 of [Updating to Stage 1](#updating-to-stage-1-the-planet-and-the-hunt). `StartHunt`, `HuntEvent` and `SoSCapsules` come from **HuntService**, which must be a **Script** |
 | No planet, just sky, and you fall | **Planet** or **HuntService** is missing, or an error stopped it | Look for the first red line in Output: it names the script and line |
 | **Start the hunt** does nothing, or you can't move after it | **VaultUI** is still the old version | Paste the new VaultUI over it |
-| You can move during the welcome screen, or Shift does not dash | **Movement** is missing, or is a Script instead of a LocalScript | Add it as a **LocalScript** in SoSClient |
-| The game feels slow on an older laptop | The full-size planet has about 2,800 parts | Set `PLANET_SCALE = 0.6` in Config |
+| You can move during the welcome screen, Shift does not roll, or Space does not double jump | **Movement** is missing, is a Script instead of a LocalScript, or is the old version | Paste the new Movement as a **LocalScript** in SoSClient. Output should say `[SoS] Movement ready` |
+| `[SoS] Movement ready (R15, ...)` or your avatar's limbs don't swing | The avatar is R15 | Set **Avatar Type: R6** (step 5 of Updating), and check `FORCE_R6 = true` in Config |
+| `Could not switch your avatar to R6` | The automatic swap failed | Set **Avatar Type: R6** in Experience Settings > Avatar |
+| The game feels slow on an older laptop | The full-size planet has about 11,000 parts (most are small decorations) | Set `PLANET_SCALE = 0.6` in Config |
 
 ## How it works (for Chapter 4)
 
@@ -418,7 +431,7 @@ Every 0.1 s, HuntService checks where the player really is:
    near a capsule  ──►  picked up: player attributes CapsulesFound / CapsulesCarried, HuntEvent "picked"
    near the Vault  ──►  carried capsules slot in: CapsulesCollected, VaultWorld fills holders, HuntEvent "slotted"
    10 home         ──►  HuntEvent "allHome"  ──►  VaultUI offers "Lock the vault"  ──►  OpenVault (below)
-Movement (LocalScript)  springy controller on top of Roblox's controls: dash, jump-dash, coyote time, updrafts, fall reset
+Movement (LocalScript)  Platformer-style controller and R6 procedural animation: double jump, roll, long jump, air dash, coyote time, updrafts, bouncy caps, fall reset
 HuntHUD (LocalScript)   capsule counter, messages, bobbing capsules and follow orbs (drawing only)
 ```
 

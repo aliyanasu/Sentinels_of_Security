@@ -35,6 +35,11 @@ return {
 	-- Your saved place is not changed: this only happens in the running game.
 	REMOVE_BASEPLATE = true,
 
+	-- Everyone plays as a classic R6 avatar so the moves and animations look the same for all.
+	-- Best: File > Game Settings > Avatar > Avatar Type: R6. If that is missed, this swaps
+	-- R15 avatars for R6 ones when they spawn.
+	FORCE_R6 = true,
+
 	-- The capsule hunt.
 	CAPSULE_PICKUP_RADIUS = 7, -- how close (in studs) the player must get to pick a capsule up
 	VAULT_SLOT_RADIUS = 20, -- how close to the Vault the carried capsules slot in
