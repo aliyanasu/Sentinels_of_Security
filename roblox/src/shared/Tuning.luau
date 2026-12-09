@@ -7,7 +7,7 @@
 	device, which cannot see ServerScriptService. Change a number, press Play,
 	and feel the difference.
 
-	Speeds are in studs per second. An R6 avatar is 5 studs tall.
+	Speeds are in studs per second. An avatar is about 5 studs tall.
 
 	The moves (like the Roblox Platformer template):
 	  Run          WASD / left stick / thumbstick

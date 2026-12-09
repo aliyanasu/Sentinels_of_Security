@@ -17,7 +17,9 @@
 	  Falling off the planet, into the pond or into goo puts you back where you
 	  last stood, with a poof: no death, only reset
 
-	Animation: with an R6 avatar (Game Settings > Avatar > R6, see the README),
+	The game uses the Platformer template's movement on R15 avatars (see the
+	README), so normally only the world rules below run. The built-in movement
+	is a fallback. Its animation: with an R6 avatar,
 	Roblox's own walking animation is switched off and every pose is drawn here
 	by turning the six body joints each frame: run, idle breathing, jump, fall,
 	flip, roll, dive, and a squash on landing. On an R15 avatar the moves still
@@ -275,7 +277,7 @@ local function onCharacter(model: Model)
 		end
 	else
 		joints = {}
-		warn("[SoS] Your avatar is R15. For the springy animations, set File > Game Settings > Avatar > Avatar Type to R6 (see the README).")
+		print("[SoS] R15 avatar: the built-in moves use Roblox's own animations. For the full moves, add the Platformer template (see the README).")
 	end
 
 	-- The mover that drives rolls and dashes.

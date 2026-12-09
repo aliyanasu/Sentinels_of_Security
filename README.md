@@ -5,7 +5,7 @@ A Roblox serious game that teaches password security through consequence. The pl
 This repository holds:
 
 - `api/`: the **Security API** (Node.js, Express, SQLite). It scores a password, runs the three attack waves and stores anonymised evaluation data.
-- `roblox/`: the Roblox game. Stage 1 builds the tiny planet in code, the springy Platformer-style movement on R6 (double jump, roll, long jump, air dash) and the hunt for the 10 Data Capsules; then the core loop runs (briefing, passphrase and timer, the three waves played one at a time against the vault, the outcome and debrief), with the live strength meter. **Setup steps: [`roblox/README.md`](roblox/README.md).**
+- `roblox/`: the Roblox game. Stage 1 builds the tiny planet in code, the Roblox Platformer template's movement on R15 (double jump, roll, dash) and the hunt for the 10 Data Capsules; then the core loop runs (briefing, passphrase and timer, the three waves played one at a time against the vault, the outcome and debrief), with the live strength meter. **Setup steps: [`roblox/README.md`](roblox/README.md).**
 
 ## Security API
 

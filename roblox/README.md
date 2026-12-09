@@ -58,7 +58,7 @@ What each one does:
 - **VaultService**: the server side of the mission. It picks the passphrase, runs the 60-second timer, sends the password to `/analyze` **once**, then plays the waves one at a time, keeps the attempts, and saves the session.
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
-- **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). Without the Platformer template it also does the springy movement on an R6 avatar: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
+- **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -223,7 +223,7 @@ Experience Settings only work for a published place.
 1. If you have not published yet: **File > Publish to Roblox**, and give it a name.
 2. Open **File > Experience Settings** (on older Studio versions this is **Home > Game Settings**).
 3. Click **Security** and switch on **Allow HTTP Requests**. Click **Save**.
-4. Click **Avatar** and set **Avatar Type** (sometimes called **Rig Type**) to **R6**. Click **Save**. Everyone then plays as the same classic blocky avatar, which is what the springy moves and animations are made for. (If you skip this, the game swaps avatars to R6 by itself when they spawn, but the setting is quicker and cleaner.)
+4. Click **Avatar** and set **Avatar Type** (sometimes called **Rig Type**) to **R15**. Click **Save**. Everyone then plays with the same rig, which is the one the Platformer template's moves and animations are made for. Keep `FORCE_R6 = false` in Config.
 5. While you are in Experience Settings, the plan recommends setting **Places > Max Players** (or **Basic Info**, depending on your version) to **1**, so each server holds one player's mission.
 
 ### 5b. Add the API key as a secret
@@ -310,7 +310,7 @@ The moves work like Roblox's Platformer template, with a springy, bouncy feel. Y
 
 One double jump and one air dash per jump; landing gives them back, and so does an updraft. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens. **Pink-spotted bouncy mushrooms** throw you high into the air. **Goo** (the purple glowing liquid in the cave) and the pond water put you back where you last stood.
 
-When you press Play, the Output window should say `[SoS] Movement ready (R6, springy animations on).` If it says R15, see Troubleshooting.
+The table above is the mission's built-in fallback. **The game uses the Platformer template's movement on R15** (next section): its controls are the same keys, and Output says `[SoS] Using the Platformer template's movement.`
 
 ### Using the Roblox Platformer template's movement instead
 
@@ -319,11 +319,12 @@ The Platformer template has its own double jump, roll, dash and animations (idle
 1. In Studio, **File > New**, and pick the **Platformer** template. It opens in a new tab.
 2. In that tab, open **ServerScriptService > README**. It lists which scripts make up the template's movement.
 3. Copy the movement from the template tab into your place. Do one service at a time: select the items, press **Ctrl+C**, switch to your place's tab, select the same service and press **Ctrl+V**.
-   - **ReplicatedStorage > Platformer** (the whole folder). The mission spots the template by this folder's name, so keep it as **Platformer**.
-   - Everything the template has in **StarterPlayer > StarterPlayerScripts** and **StarterPlayer > StarterCharacterScripts**, and a **StarterCharacter** in StarterPlayer if there is one.
-   - Any script in **ServerScriptService** that the template's README says the movement needs.
+   - **ReplicatedStorage > Platformer** and **ReplicatedStorage > Utility**. The mission spots the template by the **Platformer** folder's name, so keep that name.
+   - **ServerScriptService > Platformer** and **ServerScriptService > Utility**.
+   - **StarterPlayer > StarterCharacterScripts > CharacterLeanScript**.
+   - **SoundService > Audio** (the move sounds).
    - **Don't copy** the template's level, its Baseplate, its checkpoints or its SpawnLocations. The planet replaces them.
-4. **Match the avatar type.** In the template tab, open **File > Experience Settings > Avatar** and note the **Avatar Type**. Set the same in your place. If it is **R15**, also set `FORCE_R6 = false` in **Config**. Otherwise R6 swaps would break the template's R15 animations. Either way, everyone plays with the same rig.
+4. **Use R15.** In your place, **File > Experience Settings > Avatar > Avatar Type: R15**, then **Save**. Check `FORCE_R6 = false` in **Config**, or R6 swaps would break the template's animations.
 5. Press **Play**. Output should say `[SoS] Using the Platformer template's movement.` The template's own animations (dash and double jump, long jump, roll, recover, stun) and effects such as the landing dust come along inside the **Platformer** folder, so there is nothing else to set up. Moves now follow the template's controls (Shift rolls on the ground and dashes in the air), and you change their numbers in **ReplicatedStorage > Platformer > Constants**.
 
 To go back to the mission's own movement, delete the template's scripts and the **Platformer** folder.
@@ -397,7 +398,7 @@ In **Config** (ServerScriptService > SoSServer):
 - `PLANET_SCALE`: the size of the planet. `1` matches the design doc (about 3 minutes to run straight across). Try `0.6` if it feels too big. Everything moves with it.
 - `REQUIRE_ALL_CAPSULES`: set to `false` to skip the hunt while you test the lock screen: **Start the hunt** then goes straight to the **Lock the vault** card. Set it back to `true` before the UAT.
 - `CAPSULE_PICKUP_RADIUS`, `VAULT_SLOT_RADIUS`: how close you must get to pick up a capsule and to slot them into the Vault.
-- `FORCE_R6`: swaps R15 avatars for R6 ones when they spawn, in case the Avatar setting (step 5a) was missed. Leave it `true`.
+- `FORCE_R6`: leave it `false`. The game uses R15 for the Platformer template. `true` swaps avatars to R6 when they spawn.
 - `CAPSULE_BEACONS`: `false` hides the light columns above the capsules (harder to find).
 - `WAVE_ATTACK_SECONDS`, `WAVE_RESULT_SECONDS`, `WAVE_INTRO_SECONDS` and `OUTCOME_SECONDS`: how long each part of the wave playback lasts.
 
@@ -407,7 +408,7 @@ In **PlanetInfo** (ReplicatedStorage > SoSShared): the zone and capsule names, a
 
 ## Updating to Stage 1: the planet and the hunt
 
-**Already pasted the first version of this update?** Paste the new version over these **seven** scripts: **Planet**, **Movement**, **Tuning**, **PlanetInfo**, **HuntService**, **Config** and **VaultUI** (then put your tunnel address back in Config). Also set the avatar to **R6**: **File > Experience Settings > Avatar > Avatar Type: R6**, then **Save**.
+**Already pasted the first version of this update?** Paste the new version over these **seven** scripts: **Planet**, **Movement**, **Tuning**, **PlanetInfo**, **HuntService**, **Config** and **VaultUI** (then put your tunnel address back in Config). Also set the avatar to **R15** (**File > Experience Settings > Avatar > Avatar Type: R15**, then **Save**) and add the Platformer template's movement ([steps](#using-the-roblox-platformer-templates-movement-instead)).
 
 If you already set up the core loop (PR 3), you only need this. Your API, tunnel, secret and HTTP setting stay as they are.
 
@@ -427,7 +428,7 @@ If you already set up the core loop (PR 3), you only need this. Your API, tunnel
 2. Paste the new version over these **four** existing scripts: **Config**, **VaultService**, **VaultWorld** and **VaultUI**.
 3. In **Config**, put your current tunnel address back in `API_BASE_URL` (pasting the new file replaced it).
 4. Check the Explorer matches the tree in [Option A](#option-a-copy-and-paste-easiest-no-extra-tools). Names must match exactly, including capitals, and the type matters: **HuntService** is a Script, **Movement** and **HuntHUD** are LocalScripts.
-5. Set the avatar to R6: **File > Experience Settings > Avatar > Avatar Type: R6**, then **Save** (on older Studio, **Home > Game Settings > Avatar**).
+5. Set the avatar to R15: **File > Experience Settings > Avatar > Avatar Type: R15**, then **Save** (on older Studio, **Home > Game Settings > Avatar**). Then add the Platformer template's movement ([steps](#using-the-roblox-platformer-templates-movement-instead)).
 6. Press **Play**. See [What you should see when you press Play](#what-you-should-see-when-you-press-play).
 
 You don't need to delete anything from your place. When the game runs, the code removes the template's **Baseplate**, switches off any other **SpawnLocation** so you land in the Landing Meadow, and ignores an old `VaultSpot` part if you made one (you can delete it). Your saved place is not changed by this.
@@ -459,9 +460,9 @@ The secrets and the HTTP setting stay saved; you don't need to redo step 5.
 | No planet, just sky, and you fall | **Planet** or **HuntService** is missing, or an error stopped it | Look for the first red line in Output: it names the script and line |
 | **Start the hunt** does nothing, or you can't move after it | **VaultUI** is still the old version | Paste the new VaultUI over it |
 | You can move during the welcome screen, Shift does not roll, or Space does not double jump | **Movement** is missing, is a Script instead of a LocalScript, or is the old version | Paste the new Movement as a **LocalScript** in SoSClient. Output should say `[SoS] Movement ready` |
-| `[SoS] Movement ready (R15, ...)` or your avatar's limbs don't swing | The avatar is R15 | Set **Avatar Type: R6** (step 5 of Updating), and check `FORCE_R6 = true` in Config |
+| `[SoS] Movement ready (...)` instead of `Using the Platformer template's movement` | The template's **ReplicatedStorage > Platformer** folder is missing or renamed | Copy it in again ([steps](#using-the-roblox-platformer-templates-movement-instead)) |
 | The template's animations look stiff or broken | The avatar type doesn't match the template's | Step 4 of [Using the Roblox Platformer template's movement](#using-the-roblox-platformer-templates-movement-instead) |
-| `Could not switch your avatar to R6` | The automatic swap failed | Set **Avatar Type: R6** in Experience Settings > Avatar |
+| Your avatar turns blocky (R6), or the template's animations look broken | `FORCE_R6` is `true` | Set `FORCE_R6 = false` in Config and Avatar Type to **R15** |
 | The game feels slow on an older laptop | The full-size planet has about 11,000 parts (most are small decorations) | Set `PLANET_SCALE = 0.6` in Config |
 
 ## How it works (for Chapter 4)
@@ -476,7 +477,7 @@ Every 0.1 s, HuntService checks where the player really is:
    near a capsule  ──►  picked up: player attributes CapsulesFound / CapsulesCarried, HuntEvent "picked"
    near the Vault  ──►  carried capsules slot in: CapsulesCollected, VaultWorld fills holders, HuntEvent "slotted"
    10 home         ──►  HuntEvent "allHome"  ──►  VaultUI offers "Lock the vault"  ──►  OpenVault (below)
-Movement (LocalScript)  Platformer-style controller and R6 procedural animation: double jump, roll, long jump, air dash, coyote time, updrafts, bouncy caps, fall reset
+Movement (LocalScript)  world rules with the Platformer template's movement (screens, water, goo, updrafts, bouncy caps, fall reset); fallback controller without it
 HuntHUD (LocalScript)   capsule counter, messages, bobbing capsules and follow orbs (drawing only)
 ```
 

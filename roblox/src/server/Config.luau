@@ -35,10 +35,10 @@ return {
 	-- Your saved place is not changed: this only happens in the running game.
 	REMOVE_BASEPLATE = true,
 
-	-- Everyone plays as a classic R6 avatar so the moves and animations look the same for all.
-	-- Best: File > Game Settings > Avatar > Avatar Type: R6. If that is missed, this swaps
-	-- R15 avatars for R6 ones when they spawn.
-	FORCE_R6 = true,
+	-- The game uses R15 avatars (File > Experience Settings > Avatar > Avatar Type: R15),
+	-- which the Platformer template's animations are made for. Leave this false.
+	-- true swaps R15 avatars for R6 ones when they spawn (only for the built-in movement).
+	FORCE_R6 = false,
 
 	-- The capsule hunt.
 	CAPSULE_PICKUP_RADIUS = 7, -- how close (in studs) the player must get to pick a capsule up
