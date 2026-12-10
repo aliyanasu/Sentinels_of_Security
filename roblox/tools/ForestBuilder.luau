@@ -668,14 +668,7 @@ end
 
 -- Small plants and props scattered on a surface around `center` (top height `top`).
 local DECOR = { "DD/Fern1", "DD/Fern2", "DD/Grass1", "DD/Grass2", "DD/Grass3", "Inno/Grass", "Inno/Mushrooms", "DD/Daisy2", "DD/PurpleFlower1", "Inno/Flowers", "Inno/Foliage" }
--- While the map is a blockout (plain ground, landmarks and gameplay only), no
--- small plants or props are scattered.
-local BLOCKOUT = true
-
 local function dress(center, radius, top, n, parent, list)
-	if BLOCKOUT then
-		return
-	end
 	list = list or DECOR
 	local rp = RaycastParams.new()
 	rp.FilterType = Enum.RaycastFilterType.Include
@@ -689,155 +682,6 @@ local function dress(center, radius, top, n, parent, list)
 			put(list[rng:NextInteger(1, #list)], hit.Position, { parent = parent, collide = false, scale = rng:NextNumber(0.9, 1.5), sink = 0.2 })
 		end
 	end
-end
-
----------------------------------------------------------------------------
--- The map: one piece of land, the areas bordering each other
---
--- Each area has a seed point and a ground height. Every spot of land belongs
--- to the nearest seed (minus its bias, so some areas are bigger), and the
--- ground height blends between neighbouring areas, so where one area meets the
--- next the ground just slopes up or down: no gaps, paths or bridges between
--- them. Goo fills a few pools and the moat round the edge. The Vault Clearing
--- is walled in by a high ridge with a single gap: the gate.
--- (A sketch of it: forest-map-blockout.svg.)
----------------------------------------------------------------------------
-
-local MAP = {
-	{ name = "Landing Ledge", x = 0, z = 200, h = 10, bias = -10, color = rgb(214, 170, 90) },
-	{ name = "The Roots", x = 150, z = 125, h = 4, bias = 10, color = rgb(120, 160, 120) },
-	{ name = "Lantern Walk", x = -150, z = 110, h = 12, bias = 10, color = rgb(90, 140, 80) },
-	{ name = "Mossy Crossing", x = 0, z = 30, h = 24, bias = 0, color = rgb(150, 190, 100) },
-	{ name = "Cliffside", x = -165, z = -115, h = 23, bias = 15, color = rgb(160, 140, 130) },
-	{ name = "Hollow Tree", x = 0, z = -165, h = 8, bias = -8, color = rgb(100, 150, 110) },
-	{ name = "Mushroom Shelf", x = 150, z = -110, h = 22, bias = 5, color = rgb(170, 130, 190) },
-	{ name = "Vault Clearing", x = 262, z = -28, h = 20, bias = -25, color = rgb(110, 140, 200), ring = 62, wall = 44, gate = Vector3.new(200, 0, -30) },
-}
--- Goo pools: { x, z, radius } (the Lantern swamp, the Roots marsh and a few more).
-local POOLS = { { -185, 95, 42 }, { 168, 138, 44 }, { 118, 168, 18 }, { 62, -205, 30 }, { -62, 86, 22 } }
--- No ground inside the Cliff Hollow (its own floor and goo pool are there).
-local KEEP_OUT = { { -84, -160, 27 } }
--- Raised flat spots: { x, z, radius, height } (the apron in front of the Cliff
--- Hollow's door).
-local RAISE = { { -84, -124, 12, 23 } }
--- Low lobes of land: { x, z, flat radius, slope length, height }. The land
--- reaches out to them and slopes down to a flat floor (the foot of the Shroom
--- Spiral, off the Mushroom Shelf).
-local LOBES = { { 194, -228, 18, 56, 8 } }
-
-local function onLand(x, z)
-	local th = math.atan2(z, x)
-	local k = 1 + 0.06 * math.sin(3 * th) + 0.04 * math.sin(7 * th + 1)
-	local rz = if z > 0 then 268 else 250
-	return (x / (305 * k)) ^ 2 + (z / (rz * k)) ^ 2 < 1
-end
-
--- The area and ground height at (x, z), or nil off the land.
-local function mapSample(x, z)
-	local lobe, lobeD = nil, 0
-	for _, l in ipairs(LOBES) do
-		local d = math.sqrt((x - l[1]) ^ 2 + (z - l[2]) ^ 2)
-		if d < l[3] + l[4] then
-			lobe, lobeD = l, d
-		end
-	end
-	if not lobe and not onLand(x, z) then
-		return nil, 0
-	end
-	for _, k in ipairs(KEEP_OUT) do
-		if math.sqrt((x - k[1]) ^ 2 + (z - k[2]) ^ 2) < k[3] then
-			return nil, 0
-		end
-	end
-	local ds, best, dmin = {}, 1, math.huge
-	for i, a in ipairs(MAP) do
-		ds[i] = math.sqrt((x - a.x) ^ 2 + (z - a.z) ^ 2) - a.bias
-		if ds[i] < dmin then
-			best, dmin = i, ds[i]
-		end
-	end
-	local W, S = 0, 0
-	for i, a in ipairs(MAP) do
-		local w = math.exp(-(ds[i] - dmin) / 30)
-		if w > 1e-3 then
-			W += w
-			S += w * a.h
-		end
-	end
-	local h = S / W
-	-- The Vault Clearing's wall: sheer, with one gap at the gate.
-	local a = MAP[best]
-	if a.ring then
-		local d = math.sqrt((x - a.x) ^ 2 + (z - a.z) ^ 2)
-		local ang = math.atan2(z - a.z, x - a.x)
-		local g = math.atan2(a.gate.Z - a.z, a.gate.X - a.x)
-		local da = math.abs((ang - g + math.pi) % (2 * math.pi) - math.pi)
-		if d > a.ring and da > 0.22 then
-			return a, a.wall
-		end
-	end
-	for _, r in ipairs(RAISE) do
-		if math.sqrt((x - r[1]) ^ 2 + (z - r[2]) ^ 2) < r[3] then
-			h = math.max(h, r[4])
-		end
-	end
-	if lobe then
-		local t = math.clamp((lobeD - lobe[3]) / lobe[4], 0, 1)
-		h = lobe[5] + (h - lobe[5]) * t
-	end
-	for _, p in ipairs(POOLS) do
-		local d = math.sqrt((x - p[1]) ^ 2 + (z - p[2]) ^ 2)
-		if d < p[3] then
-			h = math.min(h, if d < p[3] - 14 then 0 else h * (d - (p[3] - 14)) / 14)
-		end
-	end
-	return MAP[best], math.floor(h + 0.5)
-end
-
--- The ground: 8-stud columns, each row merged into runs of the same area and
--- height, coloured by area. Their tops sit 0.4 below the height so the islands
--- and decks built on them show cleanly.
-function M.ground()
-	setup(false)
-	local f = area("Ground")
-	local S = 8
-	local rows = 0
-	for z = -264, 272, S do
-		local runX, runA, runH = nil, nil, nil
-		local function flush(xEnd)
-			if runA and runH > GOO_TOP then
-				local top = runH - 0.4
-				local bottom = -10
-				part({
-					Name = runA.name,
-					Size = Vector3.new(xEnd - runX, top - bottom, S),
-					Position = Vector3.new((runX + xEnd) / 2, (top + bottom) / 2, z + S / 2),
-					Color = runA.color,
-					Material = Enum.Material.SmoothPlastic,
-					Parent = f,
-				})
-			end
-		end
-		for x = -312, 312, S do
-			local a, h = mapSample(x + S / 2, z + S / 2)
-			if a ~= runA or h ~= runH then
-				flush(x)
-				runX, runA, runH = x, a, h
-			end
-		end
-		flush(312 + S)
-		rows += 1
-		if rows % 6 == 0 then
-			task.wait()
-		end
-	end
-end
-
--- A sloping ramp of earth from `a` up to `b` (both points on top surfaces).
-local function ramp(a, b, width, parent)
-	local mid = (a + b) / 2
-	local len = (b - a).Magnitude
-	return part({ Name = "Ramp", Size = Vector3.new(width, 2, len + 2), CFrame = CFrame.lookAt(mid, b) * CFrame.new(0, -1, 0), Color = C.earth, Parent = parent })
 end
 
 ---------------------------------------------------------------------------
@@ -1199,18 +1043,6 @@ function M.lanternWalk()
 	for _, t in ipairs(T) do
 		giantTree(t.x, t.z, t.w, t.canopy, 58, f, { leaf = C.deep, puffs = true })
 		deck(t.x, t.z, t.top, 34, f)
-	end
-	-- Ramps of earth up from the ground to the first deck (from the Landing's
-	-- side) and to the third (from the Mossy Crossing's side).
-	for _, r in ipairs({ { 1, Vector3.new(0, 0, 200) }, { 3, Vector3.new(0, 0, 16) } }) do
-		local t = T[r[1]]
-		local d = Vector3.new(r[2].X - t.x, 0, r[2].Z - t.z).Unit
-		local top = Vector3.new(t.x, t.top, t.z) + d * 16
-		local probe = top + d * 30
-		local _, gh0 = mapSample(probe.X, probe.Z)
-		local foot = top + d * math.max(20, (t.top - gh0) * 2.8)
-		local _, gh = mapSample(foot.X, foot.Z)
-		ramp(Vector3.new(foot.X, gh, foot.Z), top, 10, f)
 	end
 	checkpoint("Lantern Walk", Vector3.new(T[1].x + 10, T[1].top, T[1].z + 6), f)
 	local function edge(t, toward)
@@ -2439,35 +2271,6 @@ function M.lighting()
 	leaves.EmissionDirection = Enum.NormalId.Bottom
 	leaves.RotSpeed = NumberRange.new(-60, 60)
 	leaves.Parent = air
-end
-
--- The clean-slate map: puts the current forest away in ServerStorage (as
--- SoSPlanet_Old) and builds the blockout: ground, landmarks, capsules, doors,
--- checkpoints and characters, with no decoration.
-function M.blockout()
-	local t = os.clock()
-	local old = workspace:FindFirstChild("SoSPlanet")
-	if old then
-		local prev = game:GetService("ServerStorage"):FindFirstChild("SoSPlanet_Old")
-		if prev then
-			prev:Destroy()
-		end
-		old.Name = "SoSPlanet_Old"
-		old.Parent = game:GetService("ServerStorage")
-	end
-	M.goo()
-	M.ground()
-	for _, name in ipairs({ "crossing", "vaultClearing", "landing", "roots", "lanternWalk", "mushroomShelf", "cliffside", "theRock", "hollowTree", "interiors", "challenges", "sideChallenges", "lighting" }) do
-		M[name]()
-		task.wait()
-	end
-	local n = 0
-	for _, d in ipairs(root:GetDescendants()) do
-		if d:IsA("BasePart") then
-			n += 1
-		end
-	end
-	return string.format("Built the blockout: %d parts in %.1f s", n, os.clock() - t)
 end
 
 function M.build()

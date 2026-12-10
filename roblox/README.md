@@ -421,33 +421,23 @@ and falling leaves.
 | Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached only along the bank from the Mushroom Shelf (or up through the Root Tunnels' burrow). The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
 | The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
 
-The forest is a **web** on **one piece of land** (`.ground()`, sketch:
-`forest-map-blockout.svg`). Every area borders its neighbours directly: where one area
-meets the next the ground just slopes up or down, so you walk straight from one into
-the other, with no long paths, stumps or bridges between them. Goo fills only a few
-pools (the Lantern swamp, the Roots marsh and two small ones) and the moat round the
-edge. A few links are special on purpose: the rope bridges between the Lantern trees,
-the hops across the Roots marsh, the single gate in the Vault Clearing's wall, the
-tunnels, and the treetop branch to the Canopy.
+The forest is a **web**: there is no single middle, and every area joins two to four
+neighbours by real ground (the **Forest Paths**, `.links()`). Each link is a long grassy
+bank of earth built up from the goo, rising and falling in low ledges you can walk, with
+trees, rocks and plants along it. The goo only fills the hollows between.
 
-| Area | Borders |
+| Area | Joins |
 |---|---|
-| Landing Ledge | Lantern Walk, Mossy Crossing, The Roots |
+| Landing Ledge | The Roots, Lantern Walk, Mossy Crossing |
 | The Roots | Landing Ledge, Mossy Crossing, Mushroom Shelf (and the Root Tunnels to the Vault Clearing) |
-| Lantern Walk | Landing Ledge, Mossy Crossing, Cliffside (ramps of earth lead up to the decks) |
-| Mossy Crossing | Landing Ledge, The Roots, Lantern Walk, Cliffside, Hollow Tree, Mushroom Shelf |
+| Lantern Walk | Landing Ledge, Mossy Crossing, Cliffside |
 | Cliffside / Cliff Hollow | Lantern Walk, Mossy Crossing, Hollow Tree |
-| Hollow Tree | in a dip under the cliff: Cliffside, Mossy Crossing, Mushroom Shelf (and The Canopy above) |
-| Mushroom Shelf | Mossy Crossing, Hollow Tree, The Roots, Vault Clearing (through the gate); it slopes down to the foot of the Shroom Spiral |
-| Vault Clearing | walled in by a high ridge; only the gate from the Mushroom Shelf (plus the tunnel burrow) |
+| Hollow Tree | Mossy Crossing, Cliff Hollow, Mushroom Shelf (and The Canopy above) |
+| Mushroom Shelf | The Roots, Hollow Tree, Vault Clearing |
+| Vault Clearing | Mushroom Shelf only (plus the tunnel burrow) |
 
-**Blockout for now.** The map is a plain blockout: the ground is flat coloured
-columns, one colour per area, and the builder scatters no small plants or props
-(`BLOCKOUT = true` near the top of the builder). It keeps the landmarks (trunks, cliff
-terraces, the Hollow Tree, the Mushroom trunk, the Lantern trees and decks, Root Hill,
-the Vault and its gate), capsules, checkpoints, doors, characters and side challenges.
-To build it: `require(game.ServerStorage.SoSTools.ForestBuilder).blockout()`. It puts
-the forest that was there into **ServerStorage > SoSPlanet_Old** first, so nothing is lost.
+Giant trunks fill the gaps between the banks (**Deep Forest**, `.forestFill()`, placed
+only where they block nothing), so you can't see across the forest. There are no signposts.
 
 Secret interiors:
 - **Inside the Cliff**: walk in through the door at the Cliff Hollow's foot. In the dark (you
