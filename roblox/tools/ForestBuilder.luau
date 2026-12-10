@@ -516,24 +516,16 @@ local function shelf(center, ang, radius, top, w, parent, color)
 	return cap, p
 end
 
--- Grey-stone hex pillars (from the stone map), stacked down into the goo.
-local PILLAR_W
-local function pillar(x, z, top, width, parent, grassy)
-	PILLAR_W = PILLAR_W or widthOf("Maps/Stone Map/wall")
+-- A stone column: one rock from `bottom` (default just under the goo) up to
+-- `top`, with a flat stone cap. One solid piece, not a stack of small rocks.
+local function pillar(x, z, top, width, parent, grassy, bottom)
 	local m = folder("Pillar", parent)
-	local y = top
-	local first = true
-	while y > -4 do
-		local _, t, size = put("Maps/Stone Map/wall", Vector3.new(x, 0, z), {
-			scale = width / PILLAR_W,
-			top = y,
-			parent = m,
-			yaw = rng:NextNumber(0, 60),
-			tint = { FLOOR = if first and grassy ~= false then C.rockTop else C.rock, ROCK = C.rock },
-		})
-		y -= size.Y * 0.92
-		first = false
-	end
+	bottom = bottom or -4
+	local yaw = CFrame.Angles(0, rng:NextNumber(0, 6.28), 0)
+	local capH = math.clamp(width * 0.15, 2, 5)
+	local h = top - capH - bottom + 0.5
+	mesh("Maps/Stone Map/wall/Map Border/ROCK", Vector3.new(width, h, width), CFrame.new(x, bottom + h / 2, z) * yaw, C.rock, m, "Rock")
+	mesh("Maps/Stone Map/wall/Map Border/FLOOR", Vector3.new(width * 1.1, capH, width * 1.1), CFrame.new(x, top - capH / 2, z) * yaw, if grassy ~= false then C.rockTop else C.rock, m, "Top")
 	return m
 end
 
@@ -1486,7 +1478,7 @@ function M.theRock()
 	-- A flat, craggy top, level with the cliff ridge behind it.
 	local capM = folder("RockCap", f)
 	part({ Name = "Top", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, ROCK.r * 2 + 4, ROCK.r * 2 + 4), CFrame = CFrame.new(RC.X, ROCK.top + 0.5, RC.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = C.rock, Parent = capM })
-	pillar(RC.X - 6, RC.Z - 4, ROCK.top + 6, 22, capM)
+	pillar(RC.X - 6, RC.Z - 4, ROCK.top + 6, 22, capM, nil, ROCK.top)
 	for k = 1, 4 do
 		put(if k % 2 == 0 then "DD/Boulder1" else "DD/Rock3", around(RC, k * 1.6, ROCK.r - 6, ROCK.top + 3), { parent = capM, scale = rng:NextNumber(1.2, 1.8), sink = 1 })
 	end
@@ -1529,16 +1521,27 @@ function M.theRock()
 	for _, p in ipairs({ { -100, -122, 24, 16 }, { -112, -116, 24, 14 }, { -66, -126, 22, 14 } }) do
 		pillar(p[1], p[2], p[3], p[4], cliff)
 	end
+	-- The ridge: three long rocks, one behind the lower terraces, one behind
+	-- the top terrace and one down the west side.
 	local ridge = {
-		{ -84, -196, 98, 30 }, { -112, -192, 94, 30 }, { -60, -192, 88, 24 },
-		{ -140, -200, 100, 34 }, { -170, -206, 106, 34 }, { -200, -206, 104, 34 },
-		{ -222, -178, 108, 34 }, { -224, -146, 100, 32 }, { -212, -114, 90, 30 }, { -200, -86, 74, 28 },
+		{ Vector2.new(-54, -194), Vector2.new(-130, -198), 96, 30 },
+		{ Vector2.new(-132, -204), Vector2.new(-210, -201), 104, 30 },
+		{ Vector2.new(-220, -196), Vector2.new(-208, -88), 94, 32 },
 	}
-	for _, p in ipairs(ridge) do
-		pillar(p[1], p[2], p[3], p[4], cliff)
+	for _, r in ipairs(ridge) do
+		local a2, b2, top, thick = r[1], r[2], r[3], r[4]
+		local mid = (a2 + b2) / 2
+		local len = (b2 - a2).Magnitude + thick * 0.6
+		local h = top + 4
+		local cf = CFrame.lookAt(Vector3.new(mid.X, top - h / 2, mid.Y), Vector3.new(b2.X, top - h / 2, b2.Y))
+		mesh("Maps/Stone Map/wall/Map Border/ROCK", Vector3.new(thick, h - 3, len), cf * CFrame.new(0, -1.5, 0), C.rock, cliff, "Ridge")
+		mesh("Maps/Stone Map/wall/Map Border/FLOOR", Vector3.new(thick * 1.1, 4, len * 1.04), CFrame.lookAt(Vector3.new(mid.X, top - 2, mid.Y), Vector3.new(b2.X, top - 2, b2.Y)), C.rockTop, cliff, "RidgeTop")
 		-- Pines on the far ridge only (the nearer ridge sits under the Canopy Ring).
-		if p[1] < -130 then
-			put("DD/PineTree" .. rng:NextInteger(1, 2), Vector3.new(p[1] + rng:NextNumber(-6, 6), p[3], p[2] + rng:NextNumber(-6, 6)), { parent = cliff, scale = rng:NextNumber(1, 1.4), sink = 0.5 })
+		if mid.X < -130 then
+			for k = 1, 3 do
+				local p = a2:Lerp(b2, k / 4)
+				put("DD/PineTree" .. rng:NextInteger(1, 2), Vector3.new(p.X + rng:NextNumber(-5, 5), top, p.Y + rng:NextNumber(-5, 5)), { parent = cliff, scale = rng:NextNumber(1, 1.4), sink = 0.5 })
+			end
 		end
 		task.wait()
 	end
@@ -2177,9 +2180,9 @@ function M.sideChallenges()
 		-- The finish is the top terrace's highest stone; the Breeze Lift stands
 		-- on its lower step, the side toward The Canopy.
 		pad("Finish", Vector3.new(-196, 88, -174), 8, C.spring, m)
-		local lift = part({ Name = "BreezeLift", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 10, 10), CFrame = CFrame.new(-180, 82.25, -179) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(210, 240, 236), Material = Enum.Material.Glass, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		local lift = part({ Name = "BreezeLift", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 10, 10), CFrame = CFrame.new(-180, 88.25, -179) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(210, 240, 236), Material = Enum.Material.Glass, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
 		lift:SetAttribute("Radius", 5)
-		lift:SetAttribute("Bottom", 81)
+		lift:SetAttribute("Bottom", 87)
 		lift:SetAttribute("Top", HOLLOW.canopyTop + 55)
 	end
 	task.wait()

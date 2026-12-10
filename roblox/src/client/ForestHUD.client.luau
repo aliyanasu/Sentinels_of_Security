@@ -23,6 +23,8 @@ local remotes = ReplicatedStorage:WaitForChild("SoSRemotes")
 local ForestEvent = remotes:WaitForChild("ForestEvent") :: RemoteEvent
 
 local player = Players.LocalPlayer
+-- A close camera: you can't zoom far out, so the forest wraps round you.
+player.CameraMaxZoomDistance = 22
 local MAX = Tuning.GOO_CHARGES or 3
 
 local gui = Instance.new("ScreenGui")

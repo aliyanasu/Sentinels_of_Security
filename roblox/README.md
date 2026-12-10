@@ -448,6 +448,13 @@ whatever already exists, so it never covers a ledge or a challenge, and the Cano
 the Stargazer Nook and the top of the Breeze Lift still see open sky. The light is
 cozy and slightly muted, with soft light shafts through the gaps.
 
+**Solid cliffs.** Every stone terrace, ledge and column is one solid rock with a flat
+stone cap (two pieces), and the ridge behind Cliffside is three long rocks, instead of
+stacks of small rocks.
+
+**Close camera.** You can't zoom far out (StarterPlayer > CameraMaxZoomDistance = 22, also
+set by ForestHUD), so the forest wraps round you like walking in a real one.
+
 **Tidy for hand modelling.** The small scattered plants (ferns, grass tufts, flowers,
 little mushrooms) and the lily pads are gone, and the builder no longer adds them
 (`TIDY = true` near the top of the builder). Landmarks, trees, rocks and everything
