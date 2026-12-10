@@ -5,7 +5,7 @@
 	The forest's screen bits:
 	  - 3 shields in the top-left: the immunity charges against the Glitch Goo
 	  - a soft fade to black when walking through a door or being beamed back
-	  - a short note when a lantern checkpoint is lit
+	  - a short note when a checkpoint altar lights up
 	  - a little lantern on the Sentinel in the dark Root Tunnels
 ]]
 
@@ -182,7 +182,7 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 			say(if payload == 1 then "Careful! One shield left." else "Ouch, Glitch Goo! A shield took the hit.")
 		end
 	elseif kind == "lit" then
-		say("Lantern lit: " .. tostring(payload.area))
+		say("Checkpoint: " .. tostring(payload.area))
 	elseif kind == "fade" then
 		fadeTo(0, 0.3)
 	elseif kind == "arrive" then
@@ -193,6 +193,6 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 		setLantern(payload.dark == true)
 		task.wait(0.25)
 		fadeTo(1, 0.6)
-		say("Shields out! Beamed back to " .. tostring(payload.area) .. ". Your capsules are safe.")
+		say("Shields out! Back to the " .. tostring(payload.area) .. " checkpoint. Your capsules are safe.")
 	end
 end)

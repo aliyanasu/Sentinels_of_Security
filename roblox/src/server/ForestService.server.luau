@@ -4,8 +4,9 @@
 
 	The rules of the forest built by tools/ForestBuilder.luau:
 
-	  Lantern checkpoints  Pads tagged "SoSCheckpoint" (attribute Area). Walking
-	                       through one lights its lantern for that player.
+	  Checkpoints          Short mossy altars with a gem; pads tagged "SoSCheckpoint"
+	                       (attribute Area). Walking past one lights its gem.
+	                       (Hanging lanterns are only decoration.)
 	  Doors                Pads tagged "SoSDoor" (attribute Target = a marker in
 	                       SoSPlanet.Markers). Walking in fades the screen and
 	                       moves the player to the marker.
@@ -13,17 +14,17 @@
 	                       the server ("goo"). Each player has 3 immunity charges
 	                       (shown as shields). A dip uses one and puts the player
 	                       back where they last stood. When none are left the
-	                       player is beamed to the nearest lit lantern, keeps every
+	                       player is beamed to the nearest lit checkpoint, keeps every
 	                       capsule, and the shields fill up again.
 	  The goo stays at full level. It drains only when the Vault is secured
 	  (VaultService sets the planet's "GooDrained" attribute).
 
 	ForestEvent (server -> client): (kind, payload)
 	  "charges"    number of shields left
-	  "lit"        { area }                 a lantern was lit
+	  "lit"        { area }                 a checkpoint was reached
 	  "fade"       nil                      a door: fade the screen out
 	  "arrive"     { cframe, dark, area? }  moved through a door or beamed back
-	  "beam"       { cframe, area }         no shields left: beamed to a lantern
+	  "beam"       { cframe, area }         no shields left: beamed to a checkpoint
 	ForestEvent (client -> server): "goo"
 ]]
 
@@ -110,12 +111,25 @@ local function padStand(pad: BasePart): CFrame
 	return CFrame.lookAt(pos, pos + Vector3.new(pad.CFrame.LookVector.X, 0, pad.CFrame.LookVector.Z + 1e-3))
 end
 
+local GEM_LIT = Color3.fromRGB(170, 236, 226)
+local GEM_DIM = Color3.fromRGB(92, 104, 112)
+
+-- Light (or dim) a checkpoint altar's gem.
 local function light(pad: BasePart, on: boolean)
 	local m = pad.Parent
-	local l = m and m:FindFirstChild("CheckpointLight", true)
-	if l and l:IsA("PointLight") then
-		l.Brightness = if on then 1.6 else 0.6
-		l.Range = if on then 22 else 16
+	local gem = m and m:FindFirstChild("CheckpointGem")
+	if not gem then
+		return
+	end
+	local parts = gem:GetDescendants()
+	table.insert(parts, gem)
+	for _, d in parts do
+		if d:IsA("BasePart") then
+			d.Material = if on then Enum.Material.Neon else Enum.Material.Glass
+			d.Color = if on then GEM_LIT else GEM_DIM
+		elseif d:IsA("PointLight") or d:IsA("ParticleEmitter") then
+			d.Enabled = on
+		end
 	end
 end
 
@@ -180,7 +194,7 @@ ForestEvent.OnServerEvent:Connect(function(player: Player, kind: unknown)
 		ForestEvent:FireClient(player, "charges", charges)
 		return
 	end
-	-- Out of shields: beamed to the nearest lit lantern, capsules kept.
+	-- Out of shields: beamed to the nearest lit checkpoint, capsules kept.
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local from = if root then root.Position else Vector3.zero
 	local cf, area = nearestLit(player, s, from)
@@ -207,6 +221,13 @@ end
 Players.PlayerRemoving:Connect(function(player)
 	states[player] = nil
 end)
+
+-- The start checkpoint is always lit.
+for _, pad in CollectionService:GetTagged("SoSCheckpoint") do
+	if pad:IsA("BasePart") and pad:GetAttribute("Area") == START_AREA then
+		light(pad, true)
+	end
+end
 
 -- Checkpoints and doors: checked a few times a second.
 local acc = 0

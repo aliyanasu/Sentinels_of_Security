@@ -17,7 +17,7 @@
 	  Long jump    jump during a roll: a big forward dive
 	  Air dash     Shift / X / Dash button in the air (one per jump)
 	  Slow fall    hold jump while falling
-	  Wall bounce  jump in the air next to a wall
+	  Wall bounce  jump at a wall, then press jump again while touching it
 ]]
 
 return {
@@ -63,7 +63,8 @@ return {
 	-- Wall bounce: jump in the air next to a wall
 	WALL_BOUNCE_UP = 55,
 	WALL_BOUNCE_OUT = 32,
-	WALL_BOUNCE_REACH = 2.8, -- how close the wall must be (studs from the body's centre)
+	WALL_BOUNCE_REACH = 3.6, -- how close the wall must be (studs from the body's centre)
+	WALL_BOUNCE_PUSH_TIME = 0.2, -- seconds the outward kick is held against air steering
 
 	-- Glitch Goo: immunity charges (shields) before being beamed to a lantern
 	GOO_CHARGES = 3,

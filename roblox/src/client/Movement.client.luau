@@ -652,59 +652,73 @@ end
 
 local lastBounceAt = 0
 local lastWallBounceAt = -math.huge
-local lastTemplateJump = -math.huge
 
--- Wall bounce (template movement): jump in the air next to a wall to kick
--- off it, up and away. Works again and again, so two close walls make a chimney.
-local function wallNormal(h: Humanoid, r: BasePart): Vector3?
+-- Wall bounce (template movement): press jump in the air while touching a
+-- wall to kick off it, up and away. The template reads jump after this script
+-- each frame, so the bounce is done here, the template's double jump is held
+-- back for that press, and a short push keeps the air steering from cancelling
+-- the kick. Two close walls make a chimney.
+local wasJumpHeld = false
+
+local function wallNormal(r: BasePart): Vector3?
 	if character then
 		rayParams.FilterDescendantsInstances = { character }
 	end
-	local dirs = {}
-	if h.MoveDirection.Magnitude > 0.1 then
-		table.insert(dirs, Vector3.new(h.MoveDirection.X, 0, h.MoveDirection.Z).Unit)
-	end
-	local look = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z)
-	if look.Magnitude > 0.1 then
-		table.insert(dirs, look.Unit)
-	end
-	for _, d in dirs do
-		for _, y in { 0, 1.5 } do
+	local best: RaycastResult? = nil
+	for k = 0, 7 do
+		local a = k / 8 * TAU
+		local d = Vector3.new(math.cos(a), 0, math.sin(a))
+		for _, y in { -0.5, 1 } do
 			local hit = workspace:Raycast(r.Position + Vector3.new(0, y, 0), d * T.WALL_BOUNCE_REACH, rayParams)
-			if hit and math.abs(hit.Normal.Y) < 0.35 and hit.Instance.CanCollide then
-				return Vector3.new(hit.Normal.X, 0, hit.Normal.Z).Unit
+			if hit and math.abs(hit.Normal.Y) < 0.4 and hit.Instance.CanCollide and (not best or hit.Distance < best.Distance) then
+				best = hit
 			end
+		end
+	end
+	if best then
+		local n = Vector3.new(best.Normal.X, 0, best.Normal.Z)
+		if n.Magnitude > 0.1 then
+			return n.Unit
 		end
 	end
 	return nil
 end
 
-UserInputService.JumpRequest:Connect(function()
-	local h, r = humanoid, rootPart
-	if not useTemplate or not (h and r) or not screenAllowsMoving() or h.Health <= 0 then
-		return
+local function wallBounce(h: Humanoid, r: BasePart, n: Vector3)
+	lastWallBounceAt = now()
+	local model = character
+	if model then
+		-- Keep the template from spending this press on its double jump, then give
+		-- the double jump back, so bounce, bounce, double jump all work.
+		model:SetAttribute("canDoubleJump", false)
+		task.delay(0.12, function()
+			if model.Parent then
+				model:SetAttribute("canDoubleJump", true)
+			end
+		end)
 	end
-	local t = now()
-	local fresh = t - lastTemplateJump > 0.2
-	lastTemplateJump = t
-	if not fresh or not isAirborne(h) or t - lastWallBounceAt < 0.3 then
-		return
+	h:ChangeState(Enum.HumanoidStateType.Jumping)
+	r.AssemblyLinearVelocity = n * T.WALL_BOUNCE_OUT + Vector3.new(0, T.WALL_BOUNCE_UP, 0)
+	r.CFrame = CFrame.lookAt(r.Position, r.Position + n)
+	local att = r:FindFirstChild("RootAttachment") :: Attachment?
+	if att then
+		local push = Instance.new("LinearVelocity")
+		push.Name = "SoSWallPush"
+		push.Attachment0 = att
+		push.RelativeTo = Enum.ActuatorRelativeTo.World
+		push.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		push.PrimaryTangentAxis = Vector3.xAxis
+		push.SecondaryTangentAxis = Vector3.zAxis
+		push.PlaneVelocity = Vector2.new(n.X, n.Z) * T.WALL_BOUNCE_OUT
+		push.MaxForce = 1e6
+		push.Parent = r
+		task.delay(T.WALL_BOUNCE_PUSH_TIME, function()
+			push:Destroy()
+		end)
 	end
-	local n = wallNormal(h, r)
-	if not n then
-		return
-	end
-	lastWallBounceAt = t
-	-- After the template's own jump handling, so the kick wins.
-	task.defer(function()
-		h:ChangeState(Enum.HumanoidStateType.Jumping)
-		r.AssemblyLinearVelocity = n * T.WALL_BOUNCE_OUT + Vector3.new(0, T.WALL_BOUNCE_UP, 0)
-		r.CFrame = CFrame.lookAt(r.Position, r.Position + n)
-		puff(6)
-	end)
-end)
+	puff(6)
+end
 
--- With the template's movement: only the mission's world rules.
 local function templateStep(h: Humanoid, r: BasePart)
 	-- Stand still while a mission screen is up. Anchoring works whatever the
 	-- movement scripts do with speed and jumping.
@@ -748,6 +762,15 @@ local function templateStep(h: Humanoid, r: BasePart)
 	elseif pos.Y < resetHeight() or (grounded and inLiquid(pos)) then
 		resetToSafe()
 	end
+	-- Wall bounce: a new jump press in the air while touching a wall.
+	local held = jumpHeld(h)
+	if held and not wasJumpHeld and airborne and t - lastWallBounceAt > 0.2 then
+		local n = wallNormal(r)
+		if n then
+			wallBounce(h, r, n)
+		end
+	end
+	wasJumpHeld = held
 	-- Slow fall: hold jump while falling to drift down gently.
 	if airborne and v.Y < -T.SLOW_FALL_SPEED and jumpHeld(h) and t - lastWallBounceAt > 0.25 then
 		local cur = r.AssemblyLinearVelocity

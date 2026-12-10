@@ -22,7 +22,7 @@
 	  SoSPlanet.Markers: Spawn, Vault, Capsule1..10 and the door arrivals
 	    (RockIn, RockOut, HollowIn, HollowOut, TunnelIn, TunnelOut).
 	  Tag SoSGoo: goo volumes (touching one uses an immunity charge).
-	  Tag SoSCheckpoint: lantern checkpoint pads (attribute Area).
+	  Tag SoSCheckpoint: checkpoint pads by the mossy altars (attribute Area).
 	  Tag SoSDoor: door pads (attribute Target = a marker name).
 	So any model can be moved or swapped by hand afterwards.
 ]]
@@ -67,6 +67,7 @@ local C = {
 	spring = rgb(120, 182, 190),
 	peach = rgb(236, 176, 150),
 	dark = rgb(40, 34, 44),
+	altarDim = rgb(92, 104, 112),
 }
 
 ---------------------------------------------------------------------------
@@ -446,10 +447,63 @@ end
 
 -- A lantern checkpoint: a lantern post with a glowing pad around it.
 local function checkpoint(name, pos, parent)
+	-- A short, mossy stone altar with a dull gem on top. ForestService lights
+	-- the gem (and its light and sparkles) once the player has reached it.
 	local m = folder("Checkpoint_" .. name, parent)
-	local post = put("Inno/Medieval Lantern Holder", pos, { parent = m, scale = 1.3 })
-	local glowPart = partsOf(post)[1]
-	light(glowPart, C.lamp, 16, 0.6).Name = "CheckpointLight"
+	-- Clear small decoration (no collision) off the spot so the altar stands out.
+	for _, ch in ipairs(parent:GetChildren()) do
+		if ch:IsA("Model") and ch ~= m and not ch.Name:find("^Checkpoint_") then
+			local p = ch:GetPivot().Position
+			if Vector3.new(p.X - pos.X, 0, p.Z - pos.Z).Magnitude < 8 and math.abs(p.Y - pos.Y) < 6 then
+				local solid = false
+				for _, q in ipairs(partsOf(ch)) do
+					solid = solid or q.CanCollide
+				end
+				if not solid then
+					ch:Destroy()
+				end
+			end
+		end
+	end
+	local _, top = put("Maps/Stone Map/wall", pos, {
+		parent = m,
+		scale = 6 / 55.4,
+		top = pos.Y + 4.6,
+		yaw = rng:NextNumber(0, 60),
+		tint = { FLOOR = C.moss, ROCK = C.rock },
+		name = "Altar",
+	})
+	-- A faceted crystal floating just above the altar.
+	local glow = part({
+		Name = "CheckpointGem",
+		Size = Vector3.new(2.2, 2.2, 2.2),
+		CFrame = CFrame.new(pos.X, top + 1.9, pos.Z) * CFrame.Angles(math.rad(45), 0, math.rad(45)),
+		Color = C.altarDim,
+		Material = Enum.Material.Glass,
+		Transparency = 0.05,
+		CanCollide = false,
+		CanQuery = false,
+		Parent = m,
+	})
+	local l = light(glow, C.crystal, 20, 1.4)
+	l.Name = "CheckpointLight"
+	l.Enabled = false
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "CheckpointSparkles"
+	pe.Color = ColorSequence.new(C.crystal)
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime = NumberRange.new(1, 1.8)
+	pe.Rate = 6
+	pe.Speed = NumberRange.new(1, 2.5)
+	pe.SpreadAngle = Vector2.new(30, 30)
+	pe.EmissionDirection = Enum.NormalId.Top
+	pe.Enabled = false
+	pe.Parent = glow
+	for k = 1, 3 do
+		local a = k / 3 * 2 * math.pi + rng:NextNumber(-0.4, 0.4)
+		put(if k == 2 then "DD/Fern1" else "DD/Grass1", pos + Vector3.new(math.cos(a) * 3.6, 0, math.sin(a) * 3.6), { parent = m, collide = false, scale = if k == 2 then 0.45 else 1.2, sink = 0.2 })
+	end
 	local pad = part({
 		Name = "CheckpointPad",
 		Size = Vector3.new(12, 8, 12),
@@ -462,6 +516,25 @@ local function checkpoint(name, pos, parent)
 	pad:SetAttribute("Area", name)
 	CollectionService:AddTag(pad, "SoSCheckpoint")
 	return m
+end
+M.checkpoint = checkpoint
+
+-- Swap every checkpoint in the built world for a fresh one, in place
+-- (keeps any hand edits elsewhere).
+function M.refreshCheckpoints()
+	setup(false)
+	local list = {}
+	for _, pad in ipairs(CollectionService:GetTagged("SoSCheckpoint")) do
+		if pad:IsDescendantOf(root) then
+			table.insert(list, { name = pad:GetAttribute("Area"), pos = pad.Position - Vector3.new(0, 4, 0), model = pad.Parent })
+		end
+	end
+	for _, c in ipairs(list) do
+		local parent = c.model.Parent
+		c.model:Destroy()
+		checkpoint(c.name, c.pos, parent)
+	end
+	return #list
 end
 
 -- A door pad: walk into it to go to the marker named `target`.
@@ -923,10 +996,16 @@ function M.cliffside()
 		local p = base + axis * side * 9
 		local h = nookY - t3.top + 2
 		mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(10, h, 10), CFrame.new(p.X, t3.top + h / 2 - 1, p.Z), C.trunk, f, "ChimneyTrunk")
+		-- A flat bark face toward the gap, so each bounce goes straight across
+		-- (a round trunk would push you out sideways).
+		local q = base + axis * side * 5
+		part({ Name = "ChimneyWall", Size = Vector3.new(2, h, 10), CFrame = CFrame.new(q.X, t3.top + h / 2 - 1, q.Z), Color = C.bark, Parent = f })
 	end
-	part({ Name = "Nook", Size = Vector3.new(24, 1.4, 10), CFrame = CFrame.new(base.X, nookY + 0.3, base.Z + 2), Color = C.plank, Parent = f })
-	put("DD/Bush2", Vector3.new(base.X + 8, nookY + 1, base.Z + 4), { parent = f, collide = false, scale = 0.8 })
-	capsule(8, Vector3.new(base.X, nookY + 1, base.Z + 2))
+	-- The nook sits on top of the left trunk, leaving the chimney's top open.
+	local nook = base - axis * 10
+	part({ Name = "Nook", Size = Vector3.new(14, 1.4, 14), CFrame = CFrame.new(nook.X, nookY + 0.3, nook.Z), Color = C.plank, Parent = f })
+	put("DD/Bush2", Vector3.new(nook.X - 4, nookY + 1, nook.Z + 4), { parent = f, collide = false, scale = 0.6 })
+	capsule(8, Vector3.new(nook.X - 1, nookY + 1, nook.Z - 2))
 
 	-- Boulders, pines and ferns on the terraces.
 	for _, t in ipairs(terraces) do

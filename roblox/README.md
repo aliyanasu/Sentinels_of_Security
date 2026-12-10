@@ -61,7 +61,7 @@ What each one does:
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
-- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, lantern checkpoints, doors into the secret interiors, the little lantern in the dark tunnels, and draining the goo once the Vault is secured.
+- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the secret interiors, the little lantern in the dark tunnels, and draining the goo once the Vault is secured.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -311,7 +311,7 @@ The moves work like Roblox's Platformer template, with a springy, bouncy feel. Y
 | Long jump: low and very far | Shift, then Space while rolling | X, then A | Dash, then Jump |
 | Air dash: a straight burst in the air | Shift in the air | X in the air | Dash in the air |
 | Slow fall: drift down gently | Hold Space while falling | Hold A | Hold Jump |
-| Wall bounce: kick off a wall, up and away | Space in the air next to a wall | A | Jump |
+| Wall bounce: kick off a wall, up and away | Jump at a wall, then Space again while touching it (in a chimney, tap Space each time you reach a wall) | A | Jump |
 
 One double jump and one air dash per jump; landing gives them back, and so does an updraft. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens. **Pink-spotted bouncy mushrooms** throw you high into the air. **Goo** (the purple glowing liquid in the cave) and the pond water put you back where you last stood.
 
@@ -390,9 +390,10 @@ and falling leaves.
 - Gameplay hangs on tags, not models (**ForestService** runs them):
   - `SoSGoo` (attribute `Top`): touching goo uses one of your **3 shields** (top-left)
     and puts you back where you last stood. With no shields left you are beamed to
-    the nearest lantern you have lit; you keep every capsule and the shields refill.
+    the nearest checkpoint you have reached; you keep every capsule and the shields refill.
     The goo stays full until the Vault is secured, then it drains.
-  - `SoSCheckpoint` (attribute `Area`): lantern checkpoints. Walk past one to light it.
+  - `SoSCheckpoint` (attribute `Area`): checkpoints, short mossy stone altars with a
+    crystal that lights up when you walk past. The hanging lanterns are only decoration.
   - `SoSDoor` (attribute `Target`): walk in to fade through to the marker.
 
 | Area | Where | What it is |
@@ -420,7 +421,7 @@ dark **Root Tunnels** (you carry a little lantern; out through a burrow by the V
 | 5 | Crystal Capsule | Inside the Rock | At the far end, up the zigzag of crystal ledges over the goo |
 | 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up the fungus steps |
 | 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
-| 8 | Chimney Capsule | Cliffside | In the nook on top of the chimney: wall-bounce up between the two trunks |
+| 8 | Chimney Capsule | Cliffside | In the nook on top of the left chimney trunk: wall-bounce up between the two flat bark walls |
 | 9 | Peekaboo Capsule | Vault Clearing | Inside the hollow log |
 | 10 | Crown Capsule | The Canopy | On the lone crown branch off the Hollow Tree's canopy: slow fall to it |
 
