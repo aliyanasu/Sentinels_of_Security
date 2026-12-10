@@ -28,6 +28,7 @@ PlanetInfo.ZONES = {
 	mushroom = "Mushroom Shelf",
 	cliffside = "Cliffside",
 	clearing = "Vault Clearing",
+	crossing = "Mossy Crossing",
 	canopy = "The Canopy",
 	rock = "Inside the Rock",
 	hollow = "Inside the Hollow Tree",

@@ -9,11 +9,12 @@
 
 		require(game.ServerStorage.SoSTools.ForestBuilder).build()
 
-	The forest rises out of a sea of Glitch Goo. Seven areas ring the Vault
-	Clearing in the middle, all joined to each other:
+	The forest rises out of a sea of Glitch Goo. The areas meet at the Mossy
+	Crossing in the middle, all joined to each other:
 	  Landing Ledge (south), The Roots (south-east, lowest), Lantern Walk (west),
-	  Mushroom Shelf (north-east), Cliffside (north-west), Vault Clearing (centre)
-	  and The Canopy (the treetops, highest).
+	  Mushroom Shelf (north-east), Cliffside (north-west), The Canopy (the
+	  treetops, highest), and the Vault Clearing: a misty glade hidden on the
+	  east edge, behind a gate of dark trunks.
 	Three secret interiors sit far off the map and are reached through doors:
 	  Inside the Rock (Cliffside), Inside the Hollow Tree (the biggest trunk) and
 	  the Root Tunnels (behind the vines on The Roots).
@@ -634,42 +635,136 @@ function M.goo()
 end
 
 ---------------------------------------------------------------------------
--- Vault Clearing (centre, middle height)
+-- Mossy Crossing (centre, middle height): where the paths meet
 ---------------------------------------------------------------------------
 
 local CLEARING_TOP = 24
 
-function M.clearing()
+function M.crossing()
 	setup(false)
-	local f = area("Vault Clearing")
+	local f = area("Mossy Crossing")
 	island(0, 0, CLEARING_TOP, 110, f, C.sage, 10)
 	for k = 1, 6 do
 		local a = k / 6 * 2 * math.pi + 0.2
 		island(math.cos(a) * 42, math.sin(a) * 42, CLEARING_TOP, 74, f, C.sage)
 	end
-	-- Lower slopes around the clearing: the Pinecone Tumble climbs these later.
+	-- Lower slopes around the crossing.
 	for k = 1, 4 do
 		local a = k / 4 * 2 * math.pi + 0.7
 		island(math.cos(a) * 78, math.sin(a) * 78, CLEARING_TOP - 8, 50, f, C.moss)
 	end
-	marker("Vault", CFrame.lookAt(Vector3.new(0, CLEARING_TOP, 0), Vector3.new(0, CLEARING_TOP, 1)))
-	checkpoint("Vault Clearing", Vector3.new(18, CLEARING_TOP, 30), f)
-
-	-- Ancient standing stones and lanterns around the Vault.
-	for k = 1, 6 do
-		local a = (k + 0.5) / 6 * 2 * math.pi
-		put("DD/CanyonRock3", Vector3.new(math.cos(a) * 30, CLEARING_TOP, math.sin(a) * 30), { parent = f, scale = 0.45, sink = 0.5, tint = {} })
-	end
-	-- Capsule 9 (Peekaboo): tucked inside a hollow log at the clearing's edge.
-	local logP = Vector3.new(-46, CLEARING_TOP, -30)
-	put("DD/Log", logP, { parent = f, scale = 1.4, yaw = 60, collide = true })
-	capsule(9, logP + Vector3.new(0, 0.5, 0))
-	put("DD/Bush1", logP + Vector3.new(6, 0, 7), { parent = f, collide = false, scale = 1.2 })
-	-- Trees and bushes for shade and cover.
-	for _, t in ipairs({ { 40, -36, "DD/BirchTree1" }, { -38, 38, "DD/RoundTree" }, { 46, 34, "DD/BushyTree" }, { -20, -50, "Inno/Tree 1" } }) do
+	checkpoint("Mossy Crossing", Vector3.new(18, CLEARING_TOP, 30), f)
+	-- A signpost where the paths meet, and a big old tree for shade.
+	put("Inno/Direction Poles", Vector3.new(-6, CLEARING_TOP, 8), { parent = f, yaw = 30 })
+	giantTree(-14, -18, 9, 70, 46, f, { leaf = C.moss, puffs = true, name = "CrossingTree" })
+	for _, t in ipairs({ { 40, -36, "DD/BirchTree1" }, { -38, 38, "DD/RoundTree" }, { 46, 34, "DD/BushyTree" }, { -40, -40, "Inno/Tree 1" } }) do
 		put(t[3], Vector3.new(t[1], CLEARING_TOP, t[2]), { parent = f, scale = 0.9, sink = 0.6 })
 	end
 	dress(Vector3.zero, 60, CLEARING_TOP, 70, f)
+end
+
+---------------------------------------------------------------------------
+-- Vault Clearing (the east edge, hidden): a misty glade behind a gate of dark
+-- trunks, with the Vault in a ring of old rune stones
+---------------------------------------------------------------------------
+
+local VAULT = { x = 262, z = -30, top = 20 }
+
+function M.vaultClearing()
+	setup(false)
+	local f = area("Vault Clearing")
+	local V = Vector3.new(VAULT.x, VAULT.top, VAULT.z)
+	island(V.X, V.Z, VAULT.top, 96, f, C.moss, 25)
+	for k = 1, 5 do
+		local a = k / 5 * 2 * math.pi + 0.4
+		island(V.X + math.cos(a) * 34, V.Z + math.sin(a) * 34, VAULT.top, 60, f, C.deep)
+	end
+	marker("Vault", CFrame.lookAt(V, V + Vector3.new(-1, 0, 0)))
+
+	-- The way in: stumps sinking into the mist from the Mossy Crossing, a long
+	-- rope bridge, then a narrow gate between two huge dark trunks.
+	local path = folder("MistPath", f)
+	local steps = { { 88, -8, 22 }, { 102, -14, 20 }, { 116, -8, 18 }, { 130, -16, 17 }, { 144, -10, 17 } }
+	for _, s in ipairs(steps) do
+		stump(s[1], s[2], s[3], 11, path)
+	end
+	local gateX = 200
+	island(gateX, VAULT.z, VAULT.top, 26, f, C.deep)
+	bridge(Vector3.new(149, 17, -10), Vector3.new(gateX - 10, VAULT.top, VAULT.z + 2), 5, path, { sag = 3 })
+	for side = -1, 1, 2 do
+		giantTree(gateX + 4, VAULT.z + side * 22, 26, 150, 70, f, { leaf = C.deep, canopySolid = false, trunkColor = C.bark, name = "GateTrunk" })
+	end
+	checkpoint("Vault Clearing", Vector3.new(gateX - 4, VAULT.top, VAULT.z + 6), f)
+	hangingLantern(Vector3.new(gateX - 6, VAULT.top + 18, VAULT.z - 6), VAULT.top + 7, f)
+
+	-- A ring of tall dark trunks hides the glade from the rest of the forest.
+	for k = 1, 9 do
+		local a = k / 9 * 2 * math.pi + math.pi / 9
+		local p = V + Vector3.new(math.cos(a), 0, math.sin(a)) * 74
+		if math.abs(math.atan2(p.Z - V.Z, p.X - V.X)) < math.pi - 0.55 then -- the side toward the gate (west) stays open
+			-- Low, wide canopies lean over the glade and keep it in soft shade.
+			giantTree(p.X, p.Z, rng:NextNumber(16, 24), rng:NextNumber(78, 96), rng:NextNumber(84, 100), f, { leaf = C.deep, canopySolid = false, trunkColor = C.bark, puffs = true })
+		end
+	end
+
+	-- Old rune stones around the Vault, with softly glowing runes.
+	for k = 1, 6 do
+		local a = (k + 0.5) / 6 * 2 * math.pi
+		local p = V + Vector3.new(math.cos(a) * 30, 0, math.sin(a) * 30)
+		local stone, top = put("DD/CanyonRock3", p, { parent = f, scale = 0.42, sink = 0.5 })
+		for _, q in ipairs(partsOf(stone)) do
+			q.Color = if q.Position.Y > top - 1.5 then C.rockTop else C.rock
+		end
+		local toV = Vector3.new(V.X - p.X, 0, V.Z - p.Z).Unit
+		local rune = part({ Name = "Rune", Size = Vector3.new(1.6, 2.4, 0.3), CFrame = CFrame.lookAt(p + toV * 3.4 + Vector3.new(0, (top - VAULT.top) * 0.55, 0), p + toV * 10 + Vector3.new(0, (top - VAULT.top) * 0.55, 0)), Color = C.crystal, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = stone })
+		light(rune, C.crystal, 10, 0.5)
+	end
+
+	-- Capsule 9 (Peekaboo, the Peeper's hiding place later): inside a hollow log.
+	local logP = V + Vector3.new(-14, 0, 34)
+	put("DD/Log", logP, { parent = f, scale = 1.4, yaw = 60, collide = true })
+	capsule(9, logP + Vector3.new(0, 0.5, 0))
+	put("DD/Bush1", logP + Vector3.new(6, 0, 7), { parent = f, collide = false, scale = 1.2 })
+
+	-- Glowing mushrooms, ferns, fireflies and low mist.
+	for k = 1, 14 do
+		local a = rng:NextNumber(0, 2 * math.pi)
+		local r = rng:NextNumber(14, 44)
+		local p = V + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+		local g = mesh("DD/Mushroom1/Cap", Vector3.new(2.4, 1, 2.4), CFrame.new(p + Vector3.new(0, 0.9, 0)), if k % 2 == 0 then C.crystal else C.lavender, f, "GlowCap")
+		g.Material = Enum.Material.Neon
+		g.CanCollide = false
+		part({ Name = "Stem", Size = Vector3.new(0.5, 1, 0.5), CFrame = CFrame.new(p + Vector3.new(0, 0.4, 0)), Color = C.cream, CanCollide = false, CanQuery = false, Parent = g })
+	end
+	dress(V, 44, VAULT.top, 50, f, { "DD/Fern1", "DD/Fern2", "DD/TallFern1", "DD/Grass1", "Inno/Foliage" })
+	local air = part({ Name = "GladeAir", Size = Vector3.new(90, 6, 90), Position = V + Vector3.new(0, 3, 0), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = f })
+	local flies = Instance.new("ParticleEmitter")
+	flies.Name = "Fireflies"
+	flies.Color = ColorSequence.new(rgb(220, 255, 190))
+	flies.LightEmission = 1
+	flies.Size = NumberSequence.new(0.22)
+	flies.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0), NumberSequenceKeypoint.new(0.7, 0), NumberSequenceKeypoint.new(1, 1) })
+	flies.Lifetime = NumberRange.new(4, 7)
+	flies.Rate = 14
+	flies.Speed = NumberRange.new(0.5, 1.5)
+	flies.SpreadAngle = Vector2.new(180, 180)
+	flies.Parent = air
+	local mist = Instance.new("ParticleEmitter")
+	mist.Name = "Mist"
+	mist.Color = ColorSequence.new(rgb(214, 208, 232))
+	mist.Size = NumberSequence.new(14)
+	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.82), NumberSequenceKeypoint.new(1, 1) })
+	mist.Lifetime = NumberRange.new(8, 12)
+	mist.Rate = 3
+	mist.Speed = NumberRange.new(0.3, 0.8)
+	mist.SpreadAngle = Vector2.new(180, 10)
+	mist.Parent = air
+
+	-- The Root Tunnels' burrow pops out here: a secret way in.
+	local outP = V + Vector3.new(16, 0, -36)
+	put("DD/Rock3", outP + Vector3.new(4, 0, 4), { parent = f, scale = 0.6, name = "Burrow" })
+	part({ Name = "BurrowHole", Size = Vector3.new(5, 0.3, 5), CFrame = CFrame.new(outP + Vector3.new(0, 0.1, 0)), Color = C.dark, CanCollide = false, Parent = f })
+	arrival("TunnelOut", outP + Vector3.new(-5, 0, 0), V)
 end
 
 ---------------------------------------------------------------------------
@@ -1090,7 +1185,7 @@ function M.edge()
 		end
 	end
 	-- Mid-forest trunks standing in the goo between the areas.
-	local spots = { { -70, 90 }, { 60, 110 }, { -40, 130 }, { 100, -50 }, { 70, -160 }, { -200, 10 }, { 220, -30 }, { 200, 60 }, { -230, -60 }, { 40, -250 }, { -90, -250 }, { 240, -170 } }
+	local spots = { { -70, 90 }, { 60, 110 }, { -40, 130 }, { 100, -50 }, { 70, -160 }, { -200, 10 }, { -230, -60 }, { 40, -250 }, { -90, -250 }, { 240, -170 } }
 	for _, s in ipairs(spots) do
 		giantTree(s[1], s[2], rng:NextNumber(8, 14), rng:NextNumber(60, 100), rng:NextNumber(30, 50), f, { leaf = C.sage, canopySolid = false })
 	end
@@ -1259,12 +1354,7 @@ function M.interiors()
 	local endP = T0 + pts[#pts]
 	part({ Name = "Burrow", Size = Vector3.new(8, 8, 0.6), CFrame = CFrame.lookAt(endP + Vector3.new(6, 4, 0), endP + Vector3.new(12, 4, 0)), Color = rgb(220, 230, 210), Material = Enum.Material.Neon, Parent = tun })
 	doorPad(CFrame.lookAt(endP + Vector3.new(4, 4, 0), endP + Vector3.new(10, 4, 0)), Vector3.new(10, 8, 2), "TunnelOut", tun)
-	-- The burrow's other end, next to the Vault Clearing.
-	local outP = Vector3.new(52, CLEARING_TOP, 18)
-	local clearing = root:FindFirstChild("Vault Clearing") or root
-	put("DD/Rock3", outP + Vector3.new(4, 0, 4), { parent = clearing, scale = 0.6, name = "Burrow" })
-	part({ Name = "BurrowHole", Size = Vector3.new(5, 0.3, 5), CFrame = CFrame.new(outP + Vector3.new(0, 0.1, 0)), Color = C.dark, CanCollide = false, Parent = clearing })
-	arrival("TunnelOut", outP + Vector3.new(-5, 0, 0), Vector3.zero)
+	-- The burrow's other end is in the Vault Clearing (M.vaultClearing).
 end
 
 ---------------------------------------------------------------------------
@@ -1333,7 +1423,9 @@ function M.build()
 	local t = os.clock()
 	M.goo()
 	task.wait()
-	M.clearing()
+	M.crossing()
+	task.wait()
+	M.vaultClearing()
 	task.wait()
 	M.landing()
 	task.wait()

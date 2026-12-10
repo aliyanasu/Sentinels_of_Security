@@ -368,7 +368,8 @@ Stage 1 is a compact, layered forest built in Edit mode from the low-poly packs
 you dropped into the place, so it is saved with the place and you can move
 anything by hand. Giant trunks, stumps and root islands rise out of a sea of
 dark purple **Glitch Goo**; rope bridges, mushroom shelves and stone terraces
-join seven areas around the Vault in the middle. Lighting is cozy and slightly
+join the areas at the Mossy Crossing in the middle. The Vault is tucked away in
+a misty glade on the east edge. Lighting is cozy and slightly
 muted: late-afternoon sun, grey-lavender fog, about 20% less colour, dust motes
 and falling leaves.
 
@@ -383,7 +384,8 @@ and falling leaves.
 
   One area can be rebuilt on its own too, for example `.landing()`, `.roots()`,
   `.lanternWalk()`, `.mushroomShelf()`, `.cliffside()`, `.hollowTree()` (also The
-  Canopy), `.clearing()`, `.interiors()`, `.edge()` or `.lighting()`.
+  Canopy), `.crossing()`, `.vaultClearing()`, `.interiors()`, `.edge()` or `.lighting()`.
+  `.refreshCheckpoints()` swaps every checkpoint for a fresh altar in place.
 - `SoSPlanet.Markers` holds invisible parts: `Spawn`, `Vault`, `Capsule1` to
   `Capsule10`, and the door arrivals (`RockIn`, `RockOut`, `HollowIn`, `HollowOut`,
   `TunnelIn`, `TunnelOut`). Moving a marker moves that capsule or arrival.
@@ -403,12 +405,13 @@ and falling leaves.
 | Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
 | Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
 | Cliffside | north-west | Stone terraces stepping up, the boulder door, the chimney |
-| Vault Clearing | centre | The Vault, standing stones, the hollow log |
+| Mossy Crossing | centre | Where the paths from every area meet: a signpost and a big old tree |
+| Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached by stumps and a long rope bridge from the Mossy Crossing. The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
 | The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
 
 Secret interiors (through doors): **Inside the Rock** (crystal ledges over goo),
 **Inside the Hollow Tree** (fungus steps spiralling up, out onto The Canopy) and the
-dark **Root Tunnels** (you carry a little lantern; out through a burrow by the Vault).
+dark **Root Tunnels** (you carry a little lantern; out through a burrow inside the Vault Clearing).
 
 ### Where the capsules are
 
