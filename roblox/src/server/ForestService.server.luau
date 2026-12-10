@@ -28,6 +28,8 @@
 	  "fade"       nil                      a door: fade the screen out
 	  "arrive"     { cframe, dark, area? }  moved through a door or beamed back
 	  "beam"       { cframe, area }         no shields left: beamed to a checkpoint
+	  "note"       { text }                 a short message (ChallengeService)
+	  "knock"      { velocity }             bumped by a Batling (ChallengeService)
 	ForestEvent (client -> server): "goo"
 ]]
 

@@ -1579,6 +1579,42 @@ function M.interiors()
 end
 
 ---------------------------------------------------------------------------
+-- Challenge spots: where ChallengeService puts the Peeper and the Batlings
+---------------------------------------------------------------------------
+
+function M.challenges()
+	setup(false)
+	-- The Peeper's three hiding spots in the Vault Clearing, each behind a bush.
+	-- The last is by the hollow log, where it puts capsule 9 back.
+	local V = Vector3.new(VAULT.x, VAULT.top, VAULT.z)
+	local glade = root:FindFirstChild("Vault Clearing") or root
+	local old = glade:FindFirstChild("PeeperBushes")
+	if old then
+		old:Destroy()
+	end
+	local bushes = folder("PeeperBushes", glade)
+	local gate = Vector3.new(200, VAULT.top, VAULT.z)
+	for i, off in ipairs({ Vector3.new(-36, 0, -26), Vector3.new(36, 0, -10), Vector3.new(-20, 0, 44) }) do
+		local p = V + off
+		-- Stand on whatever ground is there.
+		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0))
+		if hit then
+			p = Vector3.new(p.X, hit.Position.Y, p.Z)
+		end
+		marker("PeeperSpot" .. i, CFrame.new(p + Vector3.new(0, 2, 0)))
+		-- A bush on the side you come from, so the Peeper is half hidden.
+		local from = if i == 1 then gate else V
+		local toward = Vector3.new(from.X - p.X, 0, from.Z - p.Z).Unit
+		put(if i == 2 then "DD/Bush1" else "DD/Bush2", p + toward * 3, { parent = bushes, collide = false, scale = 1.1, name = "PeeperBush" })
+	end
+	-- The Batlings' roost in the Root Tunnels, on the stretch before the side pocket.
+	local T0 = Vector3.new(2000, 400, 600)
+	marker("Batling1", CFrame.new(T0 + Vector3.new(-22, 4.5, 10)))
+	marker("Batling2", CFrame.new(T0 + Vector3.new(-2, 4.5, -3)))
+	marker("Batling3", CFrame.new(T0 + Vector3.new(14, 4.5, -10)))
+end
+
+---------------------------------------------------------------------------
 -- Lighting: calm, hushed and cosy, a little muted
 ---------------------------------------------------------------------------
 
@@ -1662,6 +1698,7 @@ function M.build()
 	task.wait()
 	M.edge()
 	M.interiors()
+	M.challenges()
 	M.lighting()
 	local base = workspace:FindFirstChild("Baseplate")
 	if base then

@@ -206,6 +206,13 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 			pulse()
 			say(if payload == 1 then "Careful! One shield left." else "Ouch, Glitch Goo! A shield took the hit.")
 		end
+	elseif kind == "note" then
+		say(tostring(payload.text))
+	elseif kind == "knock" then
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and typeof(payload.velocity) == "Vector3" then
+			root.AssemblyLinearVelocity = payload.velocity
+		end
 	elseif kind == "lit" then
 		say("Checkpoint: " .. tostring(payload.area))
 	elseif kind == "fade" then

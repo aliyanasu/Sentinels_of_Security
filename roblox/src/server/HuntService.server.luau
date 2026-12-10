@@ -6,7 +6,8 @@
 	  1. Builds the planet (Planet) and the 10 Data Capsules at their spots.
 	  2. When the player presses "Start the hunt", puts them at the Landing Meadow
 	     with every capsule back in place and 0 of 10 found.
-	  3. Picks a capsule up when the player gets close to it. It then follows the
+	  3. Picks a capsule up when the player gets close to it (unless a challenge
+	     still holds it back: see CapsuleGate). It then follows the
 	     player as a little floating orb (drawn by HuntHUD on the player's device).
 	  4. Near the Vault, every carried capsule slots in at once.
 	  5. When all 10 are home, tells the player's screen to offer the lock screen.
@@ -39,6 +40,7 @@ local RunService = game:GetService("RunService")
 local Config = require(script.Parent.Config)
 local Planet = require(script.Parent.Planet)
 local VaultWorld = require(script.Parent.VaultWorld)
+local Gate = require(script.Parent.CapsuleGate)
 local Shared = ReplicatedStorage:WaitForChild("SoSShared")
 local PlanetInfo = require(Shared:WaitForChild("PlanetInfo"))
 
@@ -235,7 +237,7 @@ local function check(player: Player, h: Hunt)
 	end
 	local pos = r.Position
 	for i = 1, TOTAL do
-		if not h.found[i] and (pos - layout.capsules[i]).Magnitude <= PICKUP_RADIUS then
+		if not h.found[i] and Gate.isOpen(player, i) and (pos - layout.capsules[i]).Magnitude <= PICKUP_RADIUS then
 			pickUp(player, h, i)
 		end
 	end
@@ -269,8 +271,9 @@ StartHunt.OnServerInvoke = function(player: Player)
 	local h = newHunt()
 	h.active = true
 	hunts[player] = h
+	Gate.reset(player)
 	for i = 1, TOTAL do
-		setCapsuleShown(i, true)
+		setCapsuleShown(i, Gate.isShown(player, i))
 	end
 	publish(player, h)
 	VaultWorld.setPlaced(0)
@@ -280,6 +283,15 @@ StartHunt.OnServerInvoke = function(player: Player)
 	-- With REQUIRE_ALL_CAPSULES off (for testing), the screen offers the lock straight away.
 	return { status = "ok", total = TOTAL, canLockNow = Config.REQUIRE_ALL_CAPSULES == false }
 end
+
+-- A challenge (ChallengeService) let a held-back capsule go: show it if it is
+-- still out there.
+Gate.Opened.Event:Connect(function(player: Player, index: number)
+	local h = hunts[player]
+	if h and not h.found[index] then
+		setCapsuleShown(index, true)
+	end
+end)
 
 ---------------------------------------------------------------------------
 -- Players
