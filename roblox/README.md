@@ -461,7 +461,7 @@ Step on a glowing gold pad to start; the clock starts when you step off.
 | Shroom Spiral | An island east of the Mushroom Shelf | Bounce up 7 mushroom caps to the lookout |
 | Echo Stones | The big round room in the Root Tunnels | Step on the hum stone in the middle, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over |
 | Breeze Race | Cliffside, first terrace | Beat the wind sprite to the top terrace (it takes 34 s) |
-| Pinecone Tumble | A slope south from the Mossy Crossing | Climb to the lookout while pinecones roll down |
+| Pinecone Tumble | A slope south from the Mossy Crossing | Climb up to Nutkin the squirrel while it throws pinecones down at you. It teases you at the bottom and cheers when you reach it |
 | Stargazer Nook | Hidden: up from the north side of the Canopy Ring | Branch steps hidden in the leaves climb to a bench and a telescope |
 
 ### Passwords to try

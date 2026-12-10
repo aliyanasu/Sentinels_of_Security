@@ -10,7 +10,8 @@
 	  BreezeRace      race a little wind sprite to the top terrace of Cliffside
 	  GooHop          reach Finish (spinning logs and sinking lily pads on the way)
 	  ShroomSpiral    reach the lookout on top of the bouncy mushroom spiral
-	  PineconeTumble  reach the lookout at the top of the slope (rolling pinecones)
+	  PineconeTumble  reach Nutkin the squirrel at the top of the slope while it throws
+	                  pinecones down at you
 	  StargazerNook   find the secret perch high in the Canopy
 	  EchoStones      step on the hum stone, then on the stones in the order they light up
 
@@ -310,6 +311,7 @@ local function checkTimed(player: Player, s: PState, pos: Vector3, now: number)
 end
 
 local reachedNow: { [Player]: { [string]: boolean } } = {}
+local onReached: { [string]: (Player) -> () } = {} -- extra reactions, filled in below
 
 local function checkReach(player: Player, pos: Vector3)
 	local seen = reachedNow[player]
@@ -323,6 +325,10 @@ local function checkReach(player: Player, pos: Vector3)
 			if on and not seen[c.id] then
 				if player:GetAttribute("Side_" .. c.id) ~= true then
 					award(player, c, nil)
+				end
+				local react = onReached[c.id]
+				if react then
+					react(player)
 				end
 			end
 			seen[c.id] = on
@@ -528,6 +534,145 @@ local CONE_MAX_SPEED = 16
 local lastCone = 0
 local coneRng = Random.new()
 
+---------------------------------------------------------------------------
+-- Nutkin, the squirrel at the top of the Pinecone Tumble. It throws the
+-- pinecones down the slope while someone climbs, teases you at the bottom and
+-- cheers when you reach it.
+---------------------------------------------------------------------------
+
+type Squirrel = { model: Model, base: CFrame, throwAt: number, cheerUntil: number, talkUntil: number, bubble: TextLabel?, gui: BillboardGui? }
+local squirrel: Squirrel? = nil
+local slopeDir = Vector3.new(0, 0, 1) -- uphill, flat
+local SQ_FUR = Color3.fromRGB(196, 124, 78)
+local SQ_CREAM = Color3.fromRGB(240, 222, 196)
+
+local function sqPart(m: Model, shape: Enum.PartType, size: Vector3, cf: CFrame, color: Color3, name: string): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Shape = shape
+	p.Size = size
+	p.CFrame = cf
+	p.Color = color
+	p.Material = Enum.Material.SmoothPlastic
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.Parent = m
+	return p
+end
+
+local function buildSquirrel(cf: CFrame): Squirrel
+	-- cf looks down the slope; the squirrel's front is -Z.
+	local m = Instance.new("Model")
+	m.Name = "Nutkin"
+	local ball, block = Enum.PartType.Ball, Enum.PartType.Block
+	local body = sqPart(m, ball, Vector3.new(2.4, 2.8, 2.2), cf * CFrame.new(0, 1.5, 0), SQ_FUR, "Body")
+	sqPart(m, ball, Vector3.new(1.5, 1.8, 0.6), cf * CFrame.new(0, 1.4, -0.9), SQ_CREAM, "Belly")
+	sqPart(m, ball, Vector3.one * 1.9, cf * CFrame.new(0, 3.3, -0.2), SQ_FUR, "Head")
+	for s = -1, 1, 2 do
+		sqPart(m, block, Vector3.new(0.4, 0.8, 0.3), cf * CFrame.new(s * 0.55, 4.3, -0.1) * CFrame.Angles(0, 0, math.rad(-s * 15)), SQ_FUR, "Ear")
+		sqPart(m, ball, Vector3.one * 0.38, cf * CFrame.new(s * 0.42, 3.5, -1.05), Color3.fromRGB(40, 34, 44), "Eye")
+		sqPart(m, ball, Vector3.new(0.6, 0.5, 0.9), cf * CFrame.new(s * 0.6, 0.25, -0.5), SQ_FUR, "Foot")
+	end
+	sqPart(m, ball, Vector3.one * 0.3, cf * CFrame.new(0, 3.1, -1.15), Color3.fromRGB(90, 60, 50), "Nose")
+	-- A big fluffy tail curling up behind.
+	sqPart(m, ball, Vector3.new(1.8, 2.6, 1.8), cf * CFrame.new(0, 1.6, 1.6), SQ_FUR, "Tail1")
+	sqPart(m, ball, Vector3.new(2, 2.4, 2), cf * CFrame.new(0, 3.6, 2.1), SQ_FUR, "Tail2")
+	sqPart(m, ball, Vector3.new(1.6, 1.6, 1.6), cf * CFrame.new(0, 5, 1.5), SQ_CREAM, "TailTip")
+	-- The pinecone it holds up, ready to throw.
+	sqPart(m, ball, Vector3.one * 1.3, cf * CFrame.new(0, 2.6, -1.4), Color3.fromRGB(122, 94, 74), "HeldCone")
+	m.PrimaryPart = body
+	m.Parent = workspace
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Bubble"
+	gui.Size = UDim2.fromOffset(260, 64)
+	gui.StudsOffset = Vector3.new(0, 4.5, 0)
+	gui.MaxDistance = 140
+	gui.LightInfluence = 0
+	gui.Enabled = false
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundColor3 = Color3.fromRGB(250, 244, 230)
+	label.TextColor3 = Color3.fromRGB(70, 58, 70)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.TextWrapped = true
+	label.Parent = gui
+	Instance.new("UICorner", label).CornerRadius = UDim.new(0, 14)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = label
+	gui.Parent = body
+	return { model = m, base = m:GetPivot(), throwAt = -10, cheerUntil = 0, talkUntil = 0, bubble = label, gui = gui }
+end
+
+local function squirrelSay(text: string, seconds: number)
+	local sq = squirrel
+	if not (sq and sq.bubble and sq.gui) then
+		return
+	end
+	sq.bubble.Text = text
+	sq.gui.Enabled = true
+	sq.talkUntil = os.clock() + seconds
+	local stamp = sq.talkUntil
+	task.delay(seconds, function()
+		if sq.talkUntil == stamp and sq.gui then
+			sq.gui.Enabled = false
+		end
+	end)
+end
+
+local TAUNTS = {
+	"Think you can reach me? Dodge THESE!",
+	"My pinecones! My hill! Come and get me!",
+	"Heads up down there! Hee hee!",
+}
+local CHEERS = {
+	"You made it! Nobody dodges my pinecones!",
+	"Whoa, you're quick! You win this time!",
+	"Okay, okay, you're a real Sentinel!",
+}
+
+if coneCourse and coneCourse.coneSpawn and coneCourse.start then
+	local top = coneCourse.coneSpawn.Position
+	local up = top - coneCourse.start.Position
+	slopeDir = Vector3.new(up.X, 0, up.Z).Unit
+	local at = (coneCourse.finish and coneCourse.finish.Position or top + slopeDir * 15) - slopeDir * 5
+	squirrel = buildSquirrel(CFrame.lookAt(at, at - slopeDir))
+end
+
+-- Somebody on the slope, below the squirrel?
+local function climberOnSlope(): Player?
+	local c = coneCourse
+	if not (c and c.start and c.coneSpawn) then
+		return nil
+	end
+	local a, b = c.start.Position, c.coneSpawn.Position
+	local ab = b - a
+	for _, pl in Players:GetPlayers() do
+		local r = rootOf(pl)
+		if r then
+			local t = (r.Position - a):Dot(ab) / ab:Dot(ab)
+			local closest = a + ab * math.clamp(t, 0, 1)
+			if t > -0.05 and t < 0.97 and (r.Position - closest).Magnitude < 14 then
+				return pl
+			end
+		end
+	end
+	return nil
+end
+
+local lastTaunt: { [Player]: number } = {}
+onReached.PineconeTumble = function(_player: Player)
+	local sq = squirrel
+	if sq then
+		sq.cheerUntil = os.clock() + 2.5
+		squirrelSay(CHEERS[coneRng:NextInteger(1, #CHEERS)], 3.5)
+	end
+end
+
 local function spawnCone(at: Vector3)
 	local p = Instance.new("Part")
 	p.Name = "Pinecone"
@@ -582,11 +727,56 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	-- Pinecones roll down the slope, never too fast.
 	local c = coneCourse
+	local sq = squirrel
 	if c and c.coneSpawn then
 		local at = c.coneSpawn.Position
-		if now - lastCone > coneRng:NextNumber(2, 3.2) and playerNear(at, 140) and #cones < 6 then
+		local climber = climberOnSlope()
+		if climber and now - lastCone > coneRng:NextNumber(1.8, 2.8) and #cones < 6 then
 			lastCone = now
-			spawnCone(at + Vector3.new(coneRng:NextNumber(-4, 4), 0, 0))
+			if sq then
+				sq.throwAt = now
+			end
+			local side = Vector3.new(-slopeDir.Z, 0, slopeDir.X)
+			task.delay(0.25, function()
+				spawnCone(at + side * coneRng:NextNumber(-4, 4))
+				local cone = cones[#cones]
+				if cone then
+					cone.part.AssemblyLinearVelocity = -slopeDir * 12 + Vector3.new(0, 6, 0)
+				end
+			end)
+		end
+		-- Tease each climber once as they set off.
+		if climber and c.start then
+			local r = rootOf(climber)
+			if r and onPad(c.start, r.Position, 3) and now - (lastTaunt[climber] or -100) > 25 then
+				lastTaunt[climber] = now
+				squirrelSay(TAUNTS[coneRng:NextInteger(1, #TAUNTS)], 3.5)
+			end
+		end
+	end
+	-- The squirrel: breathing bob and tail swish, a wind-up when it throws,
+	-- happy hops when it cheers.
+	if sq then
+		local bob = math.sin(now * 2.4) * 0.12
+		local lean = 0
+		local tt = now - sq.throwAt
+		if tt < 0.25 then
+			lean = -math.sin(tt / 0.25 * math.pi / 2) * 0.5 -- lean back
+		elseif tt < 0.5 then
+			lean = -0.5 + (tt - 0.25) / 0.25 * 0.9 -- fling forward
+		elseif tt < 0.8 then
+			lean = 0.4 * (1 - (tt - 0.5) / 0.3)
+		end
+		local hop = 0
+		if now < sq.cheerUntil then
+			hop = math.abs(math.sin(now * 9)) * 1.4
+		end
+		local talking = now < sq.talkUntil
+		local wiggle = if talking then math.sin(now * 14) * math.rad(5) else math.sin(now * 1.6) * math.rad(3)
+		sq.model:PivotTo(sq.base * CFrame.new(0, bob + hop, 0) * CFrame.Angles(lean, wiggle, 0))
+		local held = sq.model:FindFirstChild("HeldCone") :: BasePart?
+		if held then
+			held.Transparency = if tt > 0.25 and tt < 1.2 then 1 else 0
 		end
 	end
 	for i = #cones, 1, -1 do
@@ -635,6 +825,7 @@ Players.PlayerRemoving:Connect(function(player)
 	pstates[player] = nil
 	reachedNow[player] = nil
 	lastKnock[player] = nil
+	lastTaunt[player] = nil
 end)
 
 local acc = 0
