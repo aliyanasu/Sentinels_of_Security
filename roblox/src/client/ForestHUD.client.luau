@@ -6,12 +6,14 @@
 	  - 3 shields in the top-left: the immunity charges against the Glitch Goo
 	  - a soft fade to black when walking through a door or being beamed back
 	  - a short note when a checkpoint altar lights up
-	  - a little lantern on the Sentinel in the dark Root Tunnels
+	  - a little lantern on the Sentinel in dark places (the Root Tunnels and
+	    inside the Rock: invisible boxes tagged "SoSDark")
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local CollectionService = game:GetService("CollectionService")
 
 local Shared = ReplicatedStorage:WaitForChild("SoSShared")
 local Tuning = require(Shared:WaitForChild("Tuning"))
@@ -172,6 +174,29 @@ local function setLantern(on: boolean)
 	end
 end
 
+local function inDark(pos: Vector3): boolean
+	for _, v in CollectionService:GetTagged("SoSDark") do
+		if v:IsA("BasePart") then
+			local q = v.CFrame:PointToObjectSpace(pos)
+			local h = v.Size / 2
+			if math.abs(q.X) <= h.X and math.abs(q.Y) <= h.Y and math.abs(q.Z) <= h.Z then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.25)
+		local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			setLantern(inDark(root.Position))
+		end
+	end
+end)
+
 -- Events --------------------------------------------------------------------------
 
 ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
@@ -186,11 +211,9 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 	elseif kind == "fade" then
 		fadeTo(0, 0.3)
 	elseif kind == "arrive" then
-		setLantern(payload.dark == true)
 		task.wait(0.15)
 		fadeTo(1, 0.45)
 	elseif kind == "beam" then
-		setLantern(payload.dark == true)
 		task.wait(0.25)
 		fadeTo(1, 0.6)
 		say("Shields out! Back to the " .. tostring(payload.area) .. " checkpoint. Your capsules are safe.")

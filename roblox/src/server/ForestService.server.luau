@@ -16,6 +16,9 @@
 	                       back where they last stood. When none are left the
 	                       player is beamed to the nearest lit checkpoint, keeps every
 	                       capsule, and the shields fill up again.
+	  Moving platforms   Parts tagged "SoSMover" (attributes Offset = Vector3,
+	                     Period = seconds) glide back and forth from where they
+	                     were built. They move by physics, so they carry players.
 	  The goo stays at full level. It drains only when the Vault is secured
 	  (VaultService sets the planet's "GooDrained" attribute).
 
@@ -264,6 +267,54 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end
 		end
+	end
+end)
+
+-- Moving stone platforms -------------------------------------------------------
+
+type Mover = { align: AlignPosition, base: Vector3, offset: Vector3, period: number }
+local movers: { Mover } = {}
+
+local function addMover(p: Instance)
+	if not p:IsA("BasePart") or not p:IsDescendantOf(workspace) then
+		return
+	end
+	local offset = p:GetAttribute("Offset")
+	local period = p:GetAttribute("Period")
+	if typeof(offset) ~= "Vector3" then
+		return
+	end
+	local a0 = Instance.new("Attachment")
+	a0.Parent = p
+	local align = Instance.new("AlignPosition")
+	align.Mode = Enum.PositionAlignmentMode.OneAttachment
+	align.Attachment0 = a0
+	align.MaxForce = 1e8
+	align.MaxVelocity = 1e4
+	align.Responsiveness = 60
+	align.Position = p.Position
+	align.Parent = p
+	local turn = Instance.new("AlignOrientation")
+	turn.Mode = Enum.OrientationAlignmentMode.OneAttachment
+	turn.Attachment0 = a0
+	turn.RigidityEnabled = true
+	turn.CFrame = p.CFrame.Rotation
+	turn.Parent = p
+	table.insert(movers, { align = align, base = p.Position, offset = offset, period = if type(period) == "number" then period else 6 })
+	p.Anchored = false
+	p:SetNetworkOwner(nil)
+end
+
+for _, p in CollectionService:GetTagged("SoSMover") do
+	addMover(p)
+end
+CollectionService:GetInstanceAddedSignal("SoSMover"):Connect(addMover)
+
+RunService.Heartbeat:Connect(function()
+	local t = os.clock()
+	for _, m in movers do
+		local k = 0.5 - 0.5 * math.cos(2 * math.pi * t / m.period)
+		m.align.Position = m.base + m.offset * k
 	end
 end)
 

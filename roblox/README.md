@@ -61,7 +61,7 @@ What each one does:
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
-- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the secret interiors, the little lantern in the dark tunnels, and draining the goo once the Vault is secured.
+- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the Root Tunnels, the moving stone platforms, the little lantern in dark places, and draining the goo once the Vault is secured.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -384,11 +384,11 @@ and falling leaves.
 
   One area can be rebuilt on its own too, for example `.landing()`, `.roots()`,
   `.lanternWalk()`, `.mushroomShelf()`, `.cliffside()`, `.hollowTree()` (also The
-  Canopy), `.crossing()`, `.vaultClearing()`, `.interiors()`, `.edge()` or `.lighting()`.
+  Canopy and the climb inside it), `.theRock()`, `.crossing()`, `.vaultClearing()`,
+  `.interiors()` (the Root Tunnels), `.edge()` or `.lighting()`.
   `.refreshCheckpoints()` swaps every checkpoint for a fresh altar in place.
 - `SoSPlanet.Markers` holds invisible parts: `Spawn`, `Vault`, `Capsule1` to
-  `Capsule10`, and the door arrivals (`RockIn`, `RockOut`, `HollowIn`, `HollowOut`,
-  `TunnelIn`, `TunnelOut`). Moving a marker moves that capsule or arrival.
+  `Capsule10`, and the Root Tunnels' door arrivals (`TunnelIn`, `TunnelOut`). Moving a marker moves that capsule or arrival.
 - Gameplay hangs on tags, not models (**ForestService** runs them):
   - `SoSGoo` (attribute `Top`): touching goo uses one of your **3 shields** (top-left)
     and puts you back where you last stood. With no shields left you are beamed to
@@ -397,6 +397,9 @@ and falling leaves.
   - `SoSCheckpoint` (attribute `Area`): checkpoints, short mossy stone altars with a
     crystal that lights up when you walk past. The hanging lanterns are only decoration.
   - `SoSDoor` (attribute `Target`): walk in to fade through to the marker.
+  - `SoSMover` (attributes `Offset`, `Period`): a stone platform that glides back and
+    forth while the game runs, carrying you with it.
+  - `SoSDark`: an invisible box; inside it you carry a little lantern.
 
 | Area | Where | What it is |
 |---|---|---|
@@ -404,14 +407,23 @@ and falling leaves.
 | The Roots | south-east, lowest | Easy hops between root islands, the clean spring, vines over the Root Tunnels |
 | Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
 | Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
-| Cliffside | north-west | Stone terraces stepping up, the boulder door, the chimney |
+| Cliffside | north-west | Stone terraces stepping up, the chimney |
+| The Rock | between the Mossy Crossing and Cliffside | A big hollow crag. A wooden door at its foot leads inside; a door high on its far side opens onto Cliffside's upper terraces |
 | Mossy Crossing | centre | Where the paths from every area meet: a signpost and a big old tree |
 | Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached by stumps and a long rope bridge from the Mossy Crossing. The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
 | The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
 
-Secret interiors (through doors): **Inside the Rock** (crystal ledges over goo),
-**Inside the Hollow Tree** (fungus steps spiralling up, out onto The Canopy) and the
-dark **Root Tunnels** (you carry a little lantern; out through a burrow inside the Vault Clearing).
+Secret interiors:
+- **Inside the Rock**: walk in through the door at the Rock's foot. In the dark (you
+  carry a little lantern) crystal ledges climb round the walls over a pool of goo, a
+  stone platform glides across the middle, and a stone lift carries you up to the
+  high door, which opens onto a log bridge to Cliffside.
+- **Inside the Hollow Tree**: the trunk really is hollow. Walk in through the gap in
+  the roots and climb fungus steps, a rope and a wall-bounce gap (between the trunk
+  wall and a flat bark panel) up the inside, then step out at the top onto the
+  Canopy's wooden deck.
+- **Root Tunnels** (through the vines): dark, you carry a little lantern; out through
+  a burrow inside the Vault Clearing.
 
 ### Where the capsules are
 
@@ -421,12 +433,12 @@ dark **Root Tunnels** (you carry a little lantern; out through a burrow inside t
 | 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
 | 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
 | 4 | Fuzzling Capsule | Mushroom Shelf | At the Fuzzling camp on the wide shelf, about halfway up |
-| 5 | Crystal Capsule | Inside the Rock | At the far end, up the zigzag of crystal ledges over the goo |
-| 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up the fungus steps |
+| 5 | Crystal Capsule | Inside the Rock | On the last ledge, just before the high door out |
+| 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up: double jump straight up from the step below it |
 | 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
 | 8 | Chimney Capsule | Cliffside | In the nook on top of the left chimney trunk: wall-bounce up between the two flat bark walls |
 | 9 | Peekaboo Capsule | Vault Clearing | Inside the hollow log |
-| 10 | Crown Capsule | The Canopy | On the lone crown branch off the Hollow Tree's canopy: slow fall to it |
+| 10 | Crown Capsule | The Canopy | On the lone crown branch beyond the Canopy's leaves: slow fall to it |
 
 Suggested re-hunt order: 1, 2, 9, 3, 4, 8, 6, 5, 7, 10. Stage 2 adds moving
 platforms, the Batlings, the Fuzzling trade and the Peeper.
