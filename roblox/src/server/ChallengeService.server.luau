@@ -4,22 +4,23 @@
 
 	The capsule challenges that need more than a jump:
 	  Fuzzling trade (capsule 4)  Shy Fuzzlings hug the capsule at their camp on the
-	                              Mushroom Shelf. Pick a Glowberry from the bush on
-	                              The Canopy and bring it to them, and they trade.
-	  The Peeper (capsule 9)      A shy Peeper took the capsule and hides in the
-	                              Vault Clearing. Find it at three hiding spots in a
-	                              row, then it puts the capsule back in the log.
+	                              Mushroom Shelf. Talk to them, pick a Glowberry from
+	                              the bush on The Canopy, bring it back and talk to
+	                              them again: they trade.
+	  The Peeper (capsule 9)      The Peeper waits in the Vault Clearing with the
+	                              capsule. Talk to it and it starts hide-and-seek:
+	                              find it at three hiding spots (press F when you do),
+	                              then it puts the capsule back in the log.
 	  Batlings                    Little bats swoop through the Root Tunnels by the
 	                              side pocket. Bumping one knocks you back. They
 	                              never hurt.
 	Every creature has a soft idle: a breathing bob, a gentle sway and a small hop
-	now and then. When one talks it bounces faster and turns to face you.
+	now and then. You talk to them with F (Dialogue.luau): the lines show in the
+	box at the bottom of the screen, and the creature bounces and faces you.
 
 	Uses markers from tools/ForestBuilder.luau (Capsule4, PeeperSpot1-3,
 	Batling1-3) and the Canopy's GlowberryBush. CapsuleGate holds capsules 4 and 9
 	back until these challenges open them.
-	Speech shows as a small bubble for now; Stage 4 swaps in the full dialogue
-	system with voices.
 ]]
 
 local Players = game:GetService("Players")
@@ -27,6 +28,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Gate = require(script.Parent.CapsuleGate)
+local Dialogue = require(script.Parent.Dialogue)
 
 local remotes = ReplicatedStorage:WaitForChild("SoSRemotes")
 local ForestEvent = remotes:WaitForChild("ForestEvent") :: RemoteEvent
@@ -56,7 +58,7 @@ local function note(player: Player, text: string)
 end
 
 ---------------------------------------------------------------------------
--- Creatures: idle animation and speech bubbles
+-- Creatures: idle animation, and talking through the dialogue box
 ---------------------------------------------------------------------------
 
 type Creature = {
@@ -108,55 +110,21 @@ local function moveCreature(c: Creature, to: CFrame, seconds: number?)
 	c.moveTime = seconds or 0.6
 end
 
-local BUBBLE_BG = Color3.fromRGB(250, 244, 230)
-local BUBBLE_TEXT = Color3.fromRGB(70, 58, 70)
-
-local function say(c: Creature, text: string, seconds: number?, face: Vector3?)
-	local anchor = c.model.PrimaryPart or c.model:FindFirstChildWhichIsA("BasePart")
-	if not anchor then
-		return
+-- Talk to the player in the dialogue box. The creature bounces and faces them
+-- until the box is closed, then onDone runs.
+local function converse(player: Player, cs: { Creature }, speaker: Dialogue.Speaker, lines: { Dialogue.Line }, onDone: ((Player) -> ())?)
+	local root = rootOf(player)
+	for _, c in cs do
+		c.talkUntil = math.huge
+		c.face = root and root.Position
 	end
-	local gui = anchor:FindFirstChild("Bubble") :: BillboardGui?
-	if not gui then
-		local g = Instance.new("BillboardGui")
-		g.Name = "Bubble"
-		g.Size = UDim2.fromOffset(240, 64)
-		g.StudsOffset = Vector3.new(0, 3.2, 0)
-		g.MaxDistance = 80
-		g.LightInfluence = 0
-		local label = Instance.new("TextLabel")
-		label.Name = "Text"
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundColor3 = BUBBLE_BG
-		label.TextColor3 = BUBBLE_TEXT
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.TextWrapped = true
-		label.Parent = g
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 14)
-		corner.Parent = label
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.PaddingTop = UDim.new(0, 6)
-		pad.PaddingBottom = UDim.new(0, 6)
-		pad.Parent = label
-		g.Parent = anchor
-		gui = g
-	end
-	local g = gui :: BillboardGui
-	local label = g:FindFirstChild("Text") :: TextLabel
-	label.Text = text
-	g.Enabled = true
-	local secs = seconds or 3
-	c.talkUntil = os.clock() + secs
-	c.face = face
-	local stamp = c.talkUntil
-	task.delay(secs, function()
-		if c.talkUntil == stamp then
-			g.Enabled = false
+	Dialogue.talk(player, speaker, lines, function(pl)
+		for _, c in cs do
+			c.talkUntil = 0
 			c.face = nil
+		end
+		if onDone then
+			onDone(pl)
 		end
 	end)
 end
@@ -238,8 +206,7 @@ creatureFolder.Parent = workspace
 type PlayerState = {
 	berry: boolean,
 	traded: boolean,
-	peeperStep: number,
-	lastFuzzTalk: number,
+	peeperStep: number, -- 0 not started, 1-3 hiding at that spot, 4 done
 	berryPart: BasePart?,
 	batNoteShown: boolean,
 	lastBump: number,
@@ -251,7 +218,7 @@ local states: { [Player]: PlayerState } = {}
 local function stateOf(player: Player): PlayerState
 	local s = states[player]
 	if not s then
-		s = { berry = false, traded = false, peeperStep = 1, lastFuzzTalk = 0, berryPart = nil, batNoteShown = false, lastBump = 0, peeperBusy = false }
+		s = { berry = false, traded = false, peeperStep = 0, berryPart = nil, batNoteShown = false, lastBump = 0, peeperBusy = false }
 		states[player] = s
 	end
 	return s
@@ -282,8 +249,7 @@ if camp then
 	end
 end
 
-local bush = planet:FindFirstChild("GlowberryBush", true) :: Model?
-local bushPos = if bush then bush:GetPivot().Position else nil
+local bush = planet:FindFirstChild("GlowberryBush", true) :: PVInstance?
 local BERRY = Color3.fromRGB(236, 176, 150)
 
 local function setBerry(player: Player, s: PlayerState, on: boolean)
@@ -326,15 +292,12 @@ local function resetFuzzlings()
 	end
 end
 
+local FUZZ: Dialogue.Speaker = { name = "Fuzzlings", color = Color3.fromRGB(120, 176, 104), pitch = 1.45 }
+
 local function trade(player: Player, s: PlayerState)
 	s.traded = true
 	setBerry(player, s, false)
-	local root = rootOf(player)
-	local face = root and root.Position
 	for i, c in fuzzlings do
-		if i == 1 then
-			say(c, "Berry! Yum! Shiny for you!", 4, face)
-		end
 		-- Hop aside so the capsule is free.
 		if campPos then
 			local home = fuzzHomes[i].Position
@@ -348,23 +311,49 @@ local function trade(player: Player, s: PlayerState)
 	note(player, "The Fuzzlings traded the capsule for your Glowberry!")
 end
 
-local function checkFuzzlings(player: Player, s: PlayerState, pos: Vector3, t: number)
-	if bushPos and not s.berry and not s.traded and (pos - bushPos).Magnitude < 8 then
+local function talkFuzzlings(player: Player)
+	local s = stateOf(player)
+	if s.traded then
+		converse(player, fuzzlings, FUZZ, { "Mrrp! Berry was sooo yummy.", "Thank you, friend! Mrrp!" })
+	elseif s.berry then
+		converse(player, fuzzlings, FUZZ, {
+			"Mrrp?! Glowberry! For us?",
+			{ who = "You", text = "It's yours, if I can have the capsule." },
+			"Yum! Deal! Shiny for you!",
+		}, function(pl)
+			trade(pl, stateOf(pl))
+		end)
+	else
+		converse(player, fuzzlings, FUZZ, {
+			"Mrrp! Shiny! Ours!",
+			"...Unless? You bring us a Glowberry?",
+			"Glowberries grow up high, on The Canopy. Berry for shiny. Fair trade! Mrrp!",
+		})
+	end
+end
+
+local function pickBerry(player: Player)
+	local s = stateOf(player)
+	if s.traded then
+		note(player, "The Fuzzlings already have their Glowberry.")
+	elseif s.berry then
+		note(player, "You're already carrying a Glowberry.")
+	else
 		setBerry(player, s, true)
 		note(player, "You picked a Glowberry. Someone shy might love this.")
 	end
-	if not campPos or s.traded then
-		return
+end
+
+if #fuzzlings > 0 then
+	local talkPart = fuzzlings[1].model.PrimaryPart
+	if talkPart then
+		Dialogue.prompt(talkPart, "Fuzzlings", "Talk", talkFuzzlings)
 	end
-	local d = (pos - campPos).Magnitude
-	if d < 9 and s.berry then
-		trade(player, s)
-	elseif d < 14 and t - s.lastFuzzTalk > 9 and #fuzzlings > 0 then
-		s.lastFuzzTalk = t
-		say(fuzzlings[1], "Mrrp! Shiny! Ours! ...Unless? Berry? Glowberry?", 4.5, pos)
-		for i = 2, #fuzzlings do
-			say(fuzzlings[i], if i % 2 == 0 then "Mrrp!" else "Berry?", 2.5, pos)
-		end
+end
+if bush then
+	local part: BasePart? = if bush:IsA("BasePart") then bush elseif bush:IsA("Model") then (bush.PrimaryPart or bush:FindFirstChildWhichIsA("BasePart", true)) else nil
+	if part then
+		Dialogue.prompt(part, "Glowberry Bush", "Pick a Glowberry", pickBerry)
 	end
 end
 
@@ -406,51 +395,92 @@ local function spotFrame(i: number): CFrame
 	return CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z))
 end
 
+-- Before the game the Peeper sits out in the open, on the path into the glade.
+local homePos = markerPos("PeeperHome")
+local function homeFrame(): CFrame
+	local p = homePos or spots[1]
+	local at = p + Vector3.new(0, -2 + 1.1, 0)
+	local look = markerPos("Vault") or (p + Vector3.new(0, 0, 1))
+	local gate = Vector3.new(look.X - 62, at.Y, look.Z) -- face the way you come in
+	return CFrame.lookAt(at, gate)
+end
+
 if #spots == 3 then
-	local m = buildPeeper(spots[1] - Vector3.new(0, 2, 0))
+	local m = buildPeeper((homePos or spots[1]) - Vector3.new(0, 2, 0))
 	local pc = addCreature(m, 0.15)
-	pc.base = spotFrame(1)
+	pc.base = homeFrame()
 	peeper = pc
 end
 
-local PEEPER_FOUND = { "Eep! Found me!", "Eep! Found me again!", "Eep! You found me!" }
+local PEEPER: Dialogue.Speaker = { name = "Peeper", color = Color3.fromRGB(150, 118, 190), pitch = 1.25 }
 
-local function checkPeeper(player: Player, s: PlayerState, pos: Vector3)
+local function peeperPrompt(text: string)
 	local p = peeper
-	if not p or s.peeperStep > 3 or s.peeperBusy then
-		return
+	local part = p and p.model.PrimaryPart
+	local prompt = part and part:FindFirstChild("TalkPrompt") :: ProximityPrompt?
+	if prompt then
+		prompt.ActionText = text
 	end
-	local here = spots[s.peeperStep]
-	if (pos - here).Magnitude > 9 then
-		return
+end
+
+local function talkPeeper(player: Player)
+	local p = peeper
+	local s = stateOf(player)
+	if not p or s.peeperBusy or p.moveTo then
+		return -- still hopping to its next spot
 	end
-	s.peeperBusy = true
 	local step = s.peeperStep
-	if step < 3 then
-		say(p, PEEPER_FOUND[step], 2.2, pos)
-		task.delay(1.2, function()
+	if step == 0 then
+		converse(player, { p }, PEEPER, {
+			"Hey! Have you seen any of the glowy capsules around?",
+			"Hehe, I found one! Finders keepers!",
+			{ who = "You", text = "Hmm... what about a game? If I win, the capsule's mine." },
+			"Ooooh! Peeper likes games!",
+			"Peeper hides, you seek! Find me three times and you win. No peeking!",
+		}, function(pl)
+			s.peeperStep = 1
+			moveCreature(p, spotFrame(1), 0.9)
+			peeperPrompt("Found you!")
+			note(pl, "The Peeper is hiding! Look behind the bushes in the Vault Clearing.")
+		end)
+	elseif step == 1 or step == 2 then
+		s.peeperBusy = true
+		converse(player, { p }, PEEPER, {
+			if step == 1 then "Eep! Found me! Okay, Peeper hides better this time!" else "Eep! Found me again?! One more time!",
+		}, function()
 			moveCreature(p, spotFrame(step + 1), 0.9)
 			s.peeperStep = step + 1
 			s.peeperBusy = false
 		end)
-	else
-		say(p, PEEPER_FOUND[3], 2, pos)
-		task.delay(2, function()
-			say(p, "Okay, okay, take it! It's back in the log.", 4, pos)
+	elseif step == 3 then
+		s.peeperBusy = true
+		converse(player, { p }, PEEPER, {
+			"Eep! You found me AGAIN?!",
+			"Okay, okay, you win! A deal's a deal.",
+			"I put the capsule back in the hollow log. Go look!",
+		}, function(pl)
 			s.peeperStep = 4
 			s.peeperBusy = false
-			Gate.open(player, 9)
-			note(player, "The Peeper gave the capsule back. Look in the hollow log!")
+			peeperPrompt("Talk")
+			Gate.open(pl, 9)
+			note(pl, "The Peeper gave the capsule back. Look in the hollow log!")
 		end)
+	else
+		converse(player, { p }, PEEPER, { "Peeper had so much fun! Play again some time?" })
 	end
 end
 
+if peeper and peeper.model.PrimaryPart then
+	Dialogue.prompt(peeper.model.PrimaryPart, "Peeper", "Talk", talkPeeper)
+end
+
 local function resetPeeper(s: PlayerState)
-	s.peeperStep = 1
+	s.peeperStep = 0
 	s.peeperBusy = false
 	if peeper then
-		moveCreature(peeper, spotFrame(1), 0.3)
+		moveCreature(peeper, homeFrame(), 0.3)
 	end
+	peeperPrompt("Talk")
 end
 
 ---------------------------------------------------------------------------
@@ -568,8 +598,6 @@ RunService.Heartbeat:Connect(function(dt)
 				setBerry(player, s, true) -- the avatar respawned: give the berry back
 			end
 			local pos = root.Position
-			checkFuzzlings(player, s, pos, t)
-			checkPeeper(player, s, pos)
 			checkBats(player, s, pos, t)
 		end
 	end

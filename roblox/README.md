@@ -40,6 +40,11 @@ After that, each time you come back you only repeat steps 1, 2 and 4 (see [Every
 | `src/client/HuntHUD.client.luau` | **LocalScript** named **HuntHUD** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `src/server/ForestService.server.luau` | **Script** named **ForestService** | ServerScriptService > Folder **SoSServer** |
 | `src/client/ForestHUD.client.luau` | **LocalScript** named **ForestHUD** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
+| `src/server/CapsuleGate.luau` | ModuleScript named **CapsuleGate** | ServerScriptService > Folder **SoSServer** |
+| `src/server/Dialogue.luau` | ModuleScript named **Dialogue** | ServerScriptService > Folder **SoSServer** |
+| `src/server/ChallengeService.server.luau` | **Script** named **ChallengeService** | ServerScriptService > Folder **SoSServer** |
+| `src/server/SideChallengeService.server.luau` | **Script** named **SideChallengeService** | ServerScriptService > Folder **SoSServer** |
+| `src/client/DialogueUI.client.luau` | **LocalScript** named **DialogueUI** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `default.project.json` | Rojo project file (only if you use Rojo) | not copied |
 | `tests/strength.spec.luau`, `tests/mission.spec.luau` | Tests for Strength and Mission, run outside Roblox | not copied |
 
@@ -62,7 +67,8 @@ What each one does:
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
 - **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the Root Tunnels, the moving stone platforms, the little lantern in dark places, and draining the goo once the Vault is secured.
-- **ChallengeService** and **CapsuleGate**: the creatures and the capsules they guard: the Fuzzling trade (capsule 4), the Peeper's hide-and-seek (capsule 9) and the Batlings in the Root Tunnels, with their idle bobbing, hopping and speech bubbles.
+- **ChallengeService** and **CapsuleGate**: the creatures and the capsules they guard: the Fuzzling trade (capsule 4), the Peeper's hide-and-seek (capsule 9) and the Batlings in the Root Tunnels, with their idle bobbing and hopping.
+- **Dialogue** and **DialogueUI**: talking to characters, Animal Crossing style. Walk up to a character and press **F** (the "Talk" prompt). The lines type out in a box at the bottom of the screen with a little voice blip; press F, Space or click to go on. You stand still while the box is open. Every character that matters uses this: the Fuzzlings, the Peeper, Nutkin, and later Elder Rowan and the fun-fact critters.
 - **SideChallengeService**: the 8 optional side challenges (timers, hoops, the wind sprite, Echo Stones, spinning logs, sinking lily pads and rolling pinecones) and their achievements and best times.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
@@ -435,12 +441,12 @@ Secret interiors:
 | 1 | Ship Capsule | Landing Ledge | By the ship's leg, next to where you start |
 | 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
 | 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
-| 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Pick a Glowberry from the bush on The Canopy and bring it to them to trade |
+| 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Talk to them (F), pick a Glowberry from the bush on The Canopy (F), bring it back and talk to them again to trade |
 | 5 | Crystal Capsule | Inside the Rock | On the last ledge, just before the high door out |
 | 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up: double jump straight up from the step below it |
 | 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
 | 8 | Chimney Capsule | Cliffside | In the nook on top of the left chimney trunk: wall-bounce up between the two flat bark walls |
-| 9 | Peekaboo Capsule | Vault Clearing | A shy Peeper has it. Find the Peeper three times as it hides around the glade, then it puts the capsule back in the hollow log |
+| 9 | Peekaboo Capsule | Vault Clearing | The Peeper waits on the path into the glade. Talk to it (F) and it starts hide-and-seek: find it three times as it hides behind bushes and press F each time, then it puts the capsule back in the hollow log |
 | 10 | Crown Capsule | The Canopy | On the lone crown branch beyond the Canopy's leaves: slow fall to it |
 
 Suggested re-hunt order: 1, 2, 9, 3, 6, 10, 4, 8, 5, 7 (the Glowberry for
@@ -461,7 +467,7 @@ Step on a glowing gold pad to start; the clock starts when you step off.
 | Shroom Spiral | An island east of the Mushroom Shelf | Bounce up 7 mushroom caps to the lookout |
 | Echo Stones | The big round room in the Root Tunnels | Step on the hum stone in the middle, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over |
 | Breeze Race | Cliffside, first terrace | Beat the wind sprite to the top terrace (it takes 34 s) |
-| Pinecone Tumble | A slope south from the Mossy Crossing | Climb up to Nutkin the squirrel while it throws pinecones down at you. It teases you at the bottom and cheers when you reach it |
+| Pinecone Tumble | A slope south from the Mossy Crossing | Climb up to Nutkin the squirrel while it throws pinecones down at you. It hops for joy when you reach it; press F to talk to it |
 | Stargazer Nook | Hidden: up from the north side of the Canopy Ring | Branch steps hidden in the leaves climb to a bench and a telescope |
 
 ### Passwords to try

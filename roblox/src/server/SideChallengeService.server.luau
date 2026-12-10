@@ -11,7 +11,7 @@
 	  GooHop          reach Finish (spinning logs and sinking lily pads on the way)
 	  ShroomSpiral    reach the lookout on top of the bouncy mushroom spiral
 	  PineconeTumble  reach Nutkin the squirrel at the top of the slope while it throws
-	                  pinecones down at you
+	                  pinecones down at you, then press F to talk to it
 	  StargazerNook   find the secret perch high in the Canopy
 	  EchoStones      step on the hum stone, then on the stones in the order they light up
 
@@ -35,6 +35,7 @@ local CollectionService = game:GetService("CollectionService")
 
 local remotes = ReplicatedStorage:WaitForChild("SoSRemotes")
 local ForestEvent = remotes:WaitForChild("ForestEvent") :: RemoteEvent
+local Dialogue = require(script.Parent.Dialogue)
 
 local planet = workspace:WaitForChild("SoSPlanet", 30) :: Model?
 if not planet then
@@ -55,6 +56,10 @@ local INFO: { [string]: Info } = {
 
 local function send(player: Player, kind: string, payload: any)
 	ForestEvent:FireClient(player, kind, payload)
+end
+
+local function note(player: Player, text: string)
+	send(player, "note", { text = text })
 end
 
 local function rootOf(player: Player): BasePart?
@@ -536,11 +541,11 @@ local coneRng = Random.new()
 
 ---------------------------------------------------------------------------
 -- Nutkin, the squirrel at the top of the Pinecone Tumble. It throws the
--- pinecones down the slope while someone climbs, teases you at the bottom and
--- cheers when you reach it.
+-- pinecones down the slope while someone climbs and hops for joy when you reach
+-- it. Press F by it to talk (Dialogue.luau).
 ---------------------------------------------------------------------------
 
-type Squirrel = { model: Model, base: CFrame, throwAt: number, cheerUntil: number, talkUntil: number, bubble: TextLabel?, gui: BillboardGui? }
+type Squirrel = { model: Model, base: CFrame, throwAt: number, cheerUntil: number, talkUntil: number }
 local squirrel: Squirrel? = nil
 local slopeDir = Vector3.new(0, 0, 1) -- uphill, flat
 local SQ_FUR = Color3.fromRGB(196, 124, 78)
@@ -584,56 +589,31 @@ local function buildSquirrel(cf: CFrame): Squirrel
 	sqPart(m, ball, Vector3.one * 1.3, cf * CFrame.new(0, 2.6, -1.4), Color3.fromRGB(122, 94, 74), "HeldCone")
 	m.PrimaryPart = body
 	m.Parent = workspace
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "Bubble"
-	gui.Size = UDim2.fromOffset(260, 64)
-	gui.StudsOffset = Vector3.new(0, 4.5, 0)
-	gui.MaxDistance = 140
-	gui.LightInfluence = 0
-	gui.Enabled = false
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundColor3 = Color3.fromRGB(250, 244, 230)
-	label.TextColor3 = Color3.fromRGB(70, 58, 70)
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.TextWrapped = true
-	label.Parent = gui
-	Instance.new("UICorner", label).CornerRadius = UDim.new(0, 14)
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 10)
-	pad.PaddingRight = UDim.new(0, 10)
-	pad.Parent = label
-	gui.Parent = body
-	return { model = m, base = m:GetPivot(), throwAt = -10, cheerUntil = 0, talkUntil = 0, bubble = label, gui = gui }
+	return { model = m, base = m:GetPivot(), throwAt = -10, cheerUntil = 0, talkUntil = 0 }
 end
 
-local function squirrelSay(text: string, seconds: number)
+local NUTKIN: Dialogue.Speaker = { name = "Nutkin", color = Color3.fromRGB(205, 130, 80), pitch = 1.35 }
+
+local function talkNutkin(player: Player)
 	local sq = squirrel
-	if not (sq and sq.bubble and sq.gui) then
+	if not sq then
 		return
 	end
-	sq.bubble.Text = text
-	sq.gui.Enabled = true
-	sq.talkUntil = os.clock() + seconds
-	local stamp = sq.talkUntil
-	task.delay(seconds, function()
-		if sq.talkUntil == stamp and sq.gui then
-			sq.gui.Enabled = false
-		end
+	sq.talkUntil = math.huge
+	local lines: { Dialogue.Line } = if player:GetAttribute("Side_PineconeTumble") == true
+		then {
+			"Hee hee! You dodged my pinecones!",
+			"Nobody climbs my hill that fast. You're a real Sentinel!",
+			"Come back any time. I've got plenty more pinecones!",
+		}
+		else {
+			"Hey! How did you get up here without climbing my hill?",
+			"Go back down and try the slope. Dodge my pinecones if you can!",
+		}
+	Dialogue.talk(player, NUTKIN, lines, function()
+		sq.talkUntil = 0
 	end)
 end
-
-local TAUNTS = {
-	"Think you can reach me? Dodge THESE!",
-	"My pinecones! My hill! Come and get me!",
-	"Heads up down there! Hee hee!",
-}
-local CHEERS = {
-	"You made it! Nobody dodges my pinecones!",
-	"Whoa, you're quick! You win this time!",
-	"Okay, okay, you're a real Sentinel!",
-}
 
 if coneCourse and coneCourse.coneSpawn and coneCourse.start then
 	local top = coneCourse.coneSpawn.Position
@@ -641,6 +621,10 @@ if coneCourse and coneCourse.coneSpawn and coneCourse.start then
 	slopeDir = Vector3.new(up.X, 0, up.Z).Unit
 	local at = (coneCourse.finish and coneCourse.finish.Position or top + slopeDir * 15) - slopeDir * 5
 	squirrel = buildSquirrel(CFrame.lookAt(at, at - slopeDir))
+	local body = squirrel.model.PrimaryPart
+	if body then
+		Dialogue.prompt(body, "Nutkin", "Talk", talkNutkin)
+	end
 end
 
 -- Somebody on the slope, below the squirrel?
@@ -665,11 +649,11 @@ local function climberOnSlope(): Player?
 end
 
 local lastTaunt: { [Player]: number } = {}
-onReached.PineconeTumble = function(_player: Player)
+onReached.PineconeTumble = function(player: Player)
 	local sq = squirrel
 	if sq then
 		sq.cheerUntil = os.clock() + 2.5
-		squirrelSay(CHEERS[coneRng:NextInteger(1, #CHEERS)], 3.5)
+		note(player, "Nutkin is hopping for joy! Press F to talk to it.")
 	end
 end
 
@@ -745,12 +729,12 @@ RunService.Heartbeat:Connect(function(dt)
 				end
 			end)
 		end
-		-- Tease each climber once as they set off.
+		-- A hint as each climber sets off.
 		if climber and c.start then
 			local r = rootOf(climber)
-			if r and onPad(c.start, r.Position, 3) and now - (lastTaunt[climber] or -100) > 25 then
+			if r and onPad(c.start, r.Position, 3) and now - (lastTaunt[climber] or -100) > 60 then
 				lastTaunt[climber] = now
-				squirrelSay(TAUNTS[coneRng:NextInteger(1, #TAUNTS)], 3.5)
+				note(climber, "Nutkin the squirrel throws pinecones from the top. Dodge them and climb up!")
 			end
 		end
 	end

@@ -22,7 +22,7 @@
 
 	Gameplay hangs on named, tagged pieces, not on the models:
 	  SoSPlanet.Markers: Spawn, Vault, Capsule1..10, the Root Tunnels' door
-	    arrivals (TunnelIn, TunnelOut), PeeperSpot1..3 and Batling1..3.
+	    arrivals (TunnelIn, TunnelOut), PeeperHome, PeeperSpot1..3 and Batling1..3.
 	  Tag SoSMover: stone platforms that glide (attributes Offset, Period).
 	  Tag SoSDark: boxes where you carry a lantern.
 	  Tags SoSSpinner, SoSSinker, SoSBouncy: spinning logs, sinking lily pads,
@@ -1682,6 +1682,16 @@ function M.challenges()
 		local from = if i == 1 then gate else V
 		local toward = Vector3.new(from.X - p.X, 0, from.Z - p.Z).Unit
 		put(if i == 2 then "DD/Bush1" else "DD/Bush2", p + toward * 3, { parent = bushes, collide = false, scale = 1.1, name = "PeeperBush" })
+	end
+	-- Where the Peeper waits before hide-and-seek: out in the open, beside the
+	-- path in from the gate, so you see it as you arrive.
+	do
+		local p = V + Vector3.new(-36, 0, -4)
+		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0))
+		if hit then
+			p = Vector3.new(p.X, hit.Position.Y, p.Z)
+		end
+		marker("PeeperHome", CFrame.new(p + Vector3.new(0, 2, 0)))
 	end
 	-- The Batlings in the Root Tunnels: the first tunnel, over the first goo
 	-- puddle, and the room with the side pocket.
