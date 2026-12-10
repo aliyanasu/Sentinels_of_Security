@@ -771,16 +771,10 @@ function M.vaultClearing()
 	end
 	marker("Vault", CFrame.lookAt(V, V + Vector3.new(-1, 0, 0)))
 
-	-- The way in: stumps sinking into the mist from the Mossy Crossing, a long
-	-- rope bridge, then a narrow gate between two huge dark trunks.
-	local path = folder("MistPath", f)
-	local steps = { { 88, -8, 22 }, { 102, -14, 20 }, { 116, -8, 18 }, { 130, -16, 17 }, { 144, -10, 17 } }
-	for _, s in ipairs(steps) do
-		stump(s[1], s[2], s[3], 11, path)
-	end
+	-- The way in: a narrow gate between two huge dark trunks, at the end of the
+	-- bank from the Mushroom Shelf (M.links).
 	local gateX = 200
 	island(gateX, VAULT.z, VAULT.top, 26, f, C.deep)
-	bridge(Vector3.new(149, 17, -10), Vector3.new(gateX - 10, VAULT.top, VAULT.z + 2), 5, path, { sag = 3 })
 	for side = -1, 1, 2 do
 		giantTree(gateX + 4, VAULT.z + side * 22, 26, 150, 70, f, { leaf = C.deep, canopySolid = false, trunkColor = C.bark, name = "GateTrunk" })
 	end
@@ -923,14 +917,6 @@ function M.landing()
 		put(t[3], L + Vector3.new(t[1], 0, t[2]), { parent = f, scale = 1.1, sink = 0.6 })
 	end
 	dress(L, 42, 10, 50, f)
-
-	-- The main path to the Vault: stumps rising out of the goo.
-	local path = folder("StumpSteps", f)
-	local steps = { { 0, 158, 11 }, { 4, 142, 13 }, { -3, 126, 15 }, { 3, 110, 17 }, { -2, 94, 19 }, { 2, 78, 21 } }
-	for _, s in ipairs(steps) do
-		stump(s[1], s[2], s[3], 11, path)
-	end
-	hangingLantern(Vector3.new(-12, 40, 120), 24, path)
 end
 
 ---------------------------------------------------------------------------
@@ -1034,11 +1020,6 @@ function M.roots()
 		end
 	end
 
-	-- Up to the Vault Clearing: stumps climbing from the roots.
-	local up = folder("ClimbToClearing", f)
-	for _, s in ipairs({ { 108, 66, 9 }, { 96, 52, 13 }, { 82, 40, 17 }, { 68, 28, 21 } }) do
-		stump(s[1], s[2], s[3], 12, up)
-	end
 	for _, p in ipairs({ { 80, 150 }, { 130, 160 }, { 60, 120 }, { 160, 100 }, { 100, 100 } }) do
 		giantTree(p[1], p[2], rng:NextNumber(6, 9), rng:NextNumber(46, 62), rng:NextNumber(24, 34), f, { leaf = C.sage, canopySolid = false })
 	end
@@ -1063,10 +1044,6 @@ function M.lanternWalk()
 		giantTree(t.x, t.z, t.w, t.canopy, 58, f, { leaf = C.deep, puffs = true })
 		deck(t.x, t.z, t.top, 34, f)
 	end
-	-- From the Landing Ledge: stumps rising to the first deck.
-	for _, s in ipairs({ { -50, 196, 12 }, { -63, 186, 15 }, { -76, 176, 18 }, { -90, 165, 21 } }) do
-		stump(s[1], s[2], s[3], 10, f)
-	end
 	checkpoint("Lantern Walk", Vector3.new(T[1].x + 10, T[1].top, T[1].z + 6), f)
 	local function edge(t, toward)
 		local c = Vector3.new(t.x, t.top, t.z)
@@ -1079,9 +1056,6 @@ function M.lanternWalk()
 	bridge(edge(T[1], p2), edge(T[2], p1), 5, f)
 	local a23, b23 = edge(T[2], p3), edge(T[3], p2)
 	bridge(a23, b23, 5, f)
-	-- Down to the Vault Clearing.
-	local clearingEdge = Vector3.new(-62, CLEARING_TOP, 6)
-	bridge(edge(T[3], clearingEdge), clearingEdge, 5, f)
 
 	-- Capsule 3: caught on a hanging lantern in mid-air beside the second
 	-- bridge. Dash off the bridge to grab it; a stump below catches a miss.
@@ -1117,12 +1091,11 @@ function M.mushroomShelf()
 	local c = Vector3.new(MUSH.x, 0, MUSH.z)
 	giantTree(MUSH.x, MUSH.z, MUSH.w, MUSH.canopyTop, MUSH.canopyW, f, { leaf = C.moss, puffs = true, name = "ShelfTrunk" })
 
-	-- From the Vault Clearing: a rope bridge to the first, wide shelf.
+	-- The first, wide shelf faces the middle of the forest.
 	local toVault = (Vector3.zero - c).Unit
 	local ang0 = math.atan2(toVault.Z, toVault.X)
 	local R = MUSH.w / 2 + 7
 	local firstCap, firstP = shelf(c, ang0, R + 4, 26, 24, f, C.lavender)
-	bridge(Vector3.new(52, CLEARING_TOP, -42), Vector3.new(firstP.X, 26, firstP.Z) + toVault * 9, 5, f)
 	checkpoint("Mushroom Shelf", Vector3.new(firstP.X, 26, firstP.Z) + toVault * 3, f)
 
 	-- The spiral: about 6 studs between shelves and 6 up each time.
@@ -1196,8 +1169,6 @@ function M.cliffside()
 		pillar(t.x, t.z, t.top, t.w, f)
 		task.wait()
 	end
-	-- From the clearing onto the first terrace: a log bridge.
-	logBridge(Vector3.new(-50, CLEARING_TOP, -40), Vector3.new(-80, CLEARING_TOP, -66), 7, f)
 	checkpoint("Cliffside", Vector3.new(-96, 24, -70), f)
 	-- Ledges between the terraces (gaps about 6, rises about 5 to 6).
 	local function ledges(a, b, count, parent)
@@ -1275,11 +1246,6 @@ function M.hollowTree()
 	local SIDES = 20
 	local floorY = 8
 	local top = HOLLOW.canopyTop
-	-- Down from the crossing to the roots at the trunk's base.
-	local path = folder("RootSteps", f)
-	for _, s in ipairs({ { 2, -78, 20 }, { -3, -94, 16 }, { 3, -110, 12 }, { -2, -126, 9 } }) do
-		stump(s[1], s[2], s[3], 11, path)
-	end
 	local isl = Vector3.new(0, 8, -152)
 	island(isl.X, isl.Z, 8, 44, f, C.moss)
 	checkpoint("Hollow Tree", isl + Vector3.new(12, 0, 4), f)
@@ -1528,7 +1494,7 @@ function M.theRock()
 		part({ Name = "FrameL", Size = Vector3.new(1.2, 10, 4.4), CFrame = cf * CFrame.new(-4.2, 5, 0), Color = C.plankDark, Parent = fm })
 		part({ Name = "FrameR", Size = Vector3.new(1.2, 10, 4.4), CFrame = cf * CFrame.new(4.2, 5, 0), Color = C.plankDark, Parent = fm })
 		part({ Name = "FrameTop", Size = Vector3.new(9.6, 1.2, 4.4), CFrame = cf * CFrame.new(0, 10, 0), Color = C.plankDark, Parent = fm })
-		part({ Name = "Planks", Size = Vector3.new(0.8, 9, 6.6), CFrame = cf * CFrame.new(-3.4, 4.6, -4.6) * CFrame.Angles(0, math.rad(-15), 0), Color = C.plank, Parent = fm })
+		part({ Name = "Planks", Size = Vector3.new(0.8, 9, 6.6), CFrame = cf * CFrame.new(-3.4, 4.6, -4.6) * CFrame.Angles(0, math.rad(-15), 0), Color = C.plank, CanCollide = false, Parent = fm })
 	end
 	-- Outside the high door: a ledge and a log bridge onto Cliffside.
 	-- A flat stone threshold from the cliff foot in through the door.
@@ -1590,58 +1556,87 @@ end
 ---------------------------------------------------------------------------
 
 ---------------------------------------------------------------------------
--- Forest paths: ways that join neighbouring areas straight to each other, so
--- the Mossy Crossing is a handy middle, not the only way round.
+-- The forest web: there is no single middle. Every area joins two to four
+-- neighbours by real ground: long grassy banks of earth and rock that rise and
+-- fall in low ledges, built up from the goo, with trees, rocks and plants on
+-- them. The goo only fills the hollows between.
+--
+--   Landing - Roots, Lantern Walk, the Mossy Crossing
+--   Roots - Mossy Crossing, Mushroom Shelf
+--   Lantern Walk - Mossy Crossing, Cliffside
+--   Cliffside - Mossy Crossing, the Cliff Hollow / Hollow Tree
+--   Hollow Tree - Mossy Crossing, Mushroom Shelf
+--   Mushroom Shelf - Vault Clearing (its only way in, apart from the tunnels)
 ---------------------------------------------------------------------------
 
--- Steps from one place to the next. Each step is { x, z, top, width, kind }:
--- "stump", "isle" (a little grassy island), "rock" (a stone pillar) or "log"
--- (a fallen log lying from the step before to this point).
-local function path(steps, parent)
-	local prev
-	for _, s in ipairs(steps) do
-		local p = Vector3.new(s[1], s[3], s[2])
-		if s[5] == "stump" then
-			stump(s[1], s[2], s[3], s[4], parent)
-		elseif s[5] == "isle" then
-			island(s[1], s[2], s[3], s[4], parent, C.moss)
-			dress(p, s[4] * 0.3, s[3], 3, parent)
-		elseif s[5] == "rock" then
-			pillar(s[1], s[2], s[3], s[4], parent)
-		elseif s[5] == "log" and prev then
-			logBridge(prev, p, s[4], parent)
+local BANK_TREES = { "DD/PineTree1", "DD/PineTree2", "DD/BirchTree1", "DD/BirchTree2", "DD/RoundTree", "DD/BushyTree", "DD/FirTree1" }
+local BANK_ROCKS = { "DD/Boulder1", "DD/Rock3", "DD/Rock2" }
+
+-- A bank of ground along the points `pts` (each a Vector3 whose Y is the
+-- ground height there). Tiles every 9 studs or so, never more than 2 studs
+-- higher than the one before, with wider earth tiles below reaching the goo.
+local function bank(name, pts, width, parent)
+	local m = folder(name, parent)
+	local samples = {}
+	for i = 1, #pts - 1 do
+		local a, b = pts[i], pts[i + 1]
+		local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Magnitude
+		local n = math.max(1, math.ceil(math.max(flat / 9, math.abs(b.Y - a.Y) / 2)))
+		for k = if i == 1 then 0 else 1, n do
+			table.insert(samples, a:Lerp(b, k / n))
 		end
-		prev = p
 	end
+	for i, p in ipairs(samples) do
+		local w = width * rng:NextNumber(0.9, 1.15)
+		local top = math.floor(p.Y * 2 + 0.5) / 2
+		island(p.X, p.Z, top, w, m, if i % 3 == 0 then C.sage else C.moss)
+		local y, k = top - w * 0.23, 1
+		while y > GOO_TOP + 1 do
+			local lw = w * (1 + 0.2 * k)
+			island(p.X + rng:NextNumber(-3, 3), p.Z + rng:NextNumber(-3, 3), y, lw, m, C.earth)
+			y -= lw * 0.23
+			k += 1
+		end
+		if i % 4 == 0 then
+			task.wait()
+		end
+	end
+	-- Trees, rocks and plants along both sides, leaving the middle clear.
+	for i, p in ipairs(samples) do
+		local nxt = samples[math.min(i + 1, #samples)]
+		local prv = samples[math.max(i - 1, 1)]
+		local d = Vector3.new(nxt.X - prv.X, 0, nxt.Z - prv.Z)
+		if d.Magnitude > 0.1 then
+			local side = Vector3.new(d.Unit.Z, 0, -d.Unit.X) * (if i % 2 == 0 then 1 else -1)
+			local top = math.floor(p.Y * 2 + 0.5) / 2
+			if i % 3 == 1 then
+				put(BANK_TREES[rng:NextInteger(1, #BANK_TREES)], p + side * width * 0.36 + Vector3.new(0, top - p.Y, 0), { parent = m, scale = rng:NextNumber(0.9, 1.4), sink = 0.6 })
+			elseif i % 3 == 2 then
+				put(BANK_ROCKS[rng:NextInteger(1, #BANK_ROCKS)], p + side * width * 0.38 + Vector3.new(0, top - p.Y, 0), { parent = m, scale = rng:NextNumber(0.5, 0.9), sink = 0.8 })
+			end
+			dress(Vector3.new(p.X, 0, p.Z), width * 0.4, top, 3, m)
+		end
+	end
+	return samples
 end
 
 function M.links()
 	setup(false)
 	local f = area("Forest Paths")
-	-- Lantern Walk's third deck down to Cliffside: a fallen log, an islet and
-	-- two stumps.
-	path({
-		{ -117, -6, 32, 0, "start" },
-		{ -111, -27, 28.5, 6, "log" },
-		{ -110, -30, 28, 16, "isle" },
-		{ -104, -43, 26, 10, "stump" },
-		{ -99, -54, 25, 10, "stump" },
-	}, f)
-	-- The Hollow Tree's island over to the foot of the Cliff Hollow.
-	path({
-		{ -24, -145, 11, 10, "stump" },
-		{ -36, -140, 14, 10, "stump" },
-		{ -49, -134, 17, 16, "isle" },
-		{ -66, -126, 22, 14, "rock" },
-	}, f)
-	-- Mushroom Shelf's lowest shelf east to the Vault Clearing's gate.
-	path({
-		{ 141, -81, 22, 10, "stump" },
-		{ 151, -71, 21, 10, "stump" },
-		{ 162, -58, 20, 16, "isle" },
-		{ 163, -58, 20, 0, "start" },
-		{ 189, -33, 20, 6, "log" },
-	}, f)
+	local V = Vector3.new
+	local W = 26
+	bank("LandingToRoots", { V(34, 10, 198), V(50, 7, 194) }, W, f)
+	bank("LandingToLantern", { V(-34, 10, 196), V(-66, 15, 182), V(-96, 22, 160) }, W, f)
+	bank("LandingToCrossing", { V(8, 10, 176), V(14, 17, 126), V(8, 24, 80) }, W + 4, f)
+	bank("RootsToCrossing", { V(116, 6, 80), V(92, 15, 52), V(64, 24, 30) }, W, f)
+	bank("RootsToMushroom", { V(140, 5, 68), V(132, 10, 22), V(126, 16, -30), V(122, 21, -80) }, W, f)
+	bank("LanternToCrossing", { V(-100, 32, 14), V(-80, 28, 8), V(-60, 24, 4) }, W - 4, f)
+	bank("LanternToCliff", { V(-116, 32, -2), V(-114, 28, -32), V(-104, 23, -62) }, W - 4, f)
+	bank("CrossingToCliff", { V(-46, 24, -38), V(-70, 23, -56), V(-88, 23, -68) }, W, f)
+	bank("CrossingToHollow", { V(4, 24, -70), V(0, 15, -102), V(0, 8, -128) }, W, f)
+	bank("HollowToCliff", { V(-20, 8, -148), V(-48, 15, -140), V(-70, 22, -128) }, W, f)
+	bank("HollowToMushroom", { V(22, 8, -150), V(66, 13, -140), V(108, 20, -108) }, W, f)
+	bank("MushroomToVault", { V(136, 22, -82), V(164, 20, -58), V(188, 20, -36) }, W - 2, f)
 end
 
 -- Deep forest: giant trunks filling the gaps between the areas, so you can't

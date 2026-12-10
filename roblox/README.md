@@ -411,17 +411,33 @@ and falling leaves.
 
 | Area | Where | What it is |
 |---|---|---|
-| Landing Ledge | south | Your ship, the start. Stumps lead north to the Vault |
+| Landing Ledge | south | Your ship, the start |
 | The Roots | south-east, lowest | Easy hops between root islands, the clean spring, and Root Hill: a hill bound in giant roots with the cave mouth of the Root Tunnels. Glowing cracks on little islets mark where the tunnels run under the goo toward the Vault Clearing |
 | Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
 | Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
 | Cliffside | north-west | Stone terraces stepping up a cliff, the chimney, a high ridge behind |
 | Cliff Hollow | Cliffside's east end, by the Hollow Tree | The cliff's tallest buttress, hollow inside. A wooden door at its foot leads in; a door high on its far side opens onto a stone ledge along the cliff to the upper terraces |
-| Mossy Crossing | centre | A grassy middle with a big old tree. Handy, but not the only way round |
-| Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached by stumps and a long rope bridge from the Mossy Crossing. The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
+| Mossy Crossing | centre | A grassy clearing with a big old tree, one stop in the web like any other |
+| Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached only along the bank from the Mushroom Shelf (or up through the Root Tunnels' burrow). The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
 | The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
 
-Neighbouring areas also join each other directly (the **Forest Paths**, `.links()`): a fallen log and stumps from the Lantern Walk's third deck down to Cliffside; stumps from the Hollow Tree's island to the Cliff Hollow's door; stumps and a log from the Mushroom Shelf's lowest shelf to the Vault Clearing's gate. Giant trunks fill the gaps between areas (**Deep Forest**, `.forestFill()`, placed only where they block no ledge or jump), so you can't see across the forest. There are no signposts.
+The forest is a **web**: there is no single middle, and every area joins two to four
+neighbours by real ground (the **Forest Paths**, `.links()`). Each link is a long grassy
+bank of earth built up from the goo, rising and falling in low ledges you can walk, with
+trees, rocks and plants along it. The goo only fills the hollows between.
+
+| Area | Joins |
+|---|---|
+| Landing Ledge | The Roots, Lantern Walk, Mossy Crossing |
+| The Roots | Landing Ledge, Mossy Crossing, Mushroom Shelf (and the Root Tunnels to the Vault Clearing) |
+| Lantern Walk | Landing Ledge, Mossy Crossing, Cliffside |
+| Cliffside / Cliff Hollow | Lantern Walk, Mossy Crossing, Hollow Tree |
+| Hollow Tree | Mossy Crossing, Cliff Hollow, Mushroom Shelf (and The Canopy above) |
+| Mushroom Shelf | The Roots, Hollow Tree, Vault Clearing |
+| Vault Clearing | Mushroom Shelf only (plus the tunnel burrow) |
+
+Giant trunks fill the gaps between the banks (**Deep Forest**, `.forestFill()`, placed
+only where they block nothing), so you can't see across the forest. There are no signposts.
 
 Secret interiors:
 - **Inside the Cliff**: walk in through the door at the Cliff Hollow's foot. In the dark (you
