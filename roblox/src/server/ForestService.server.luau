@@ -229,7 +229,7 @@ end)
 
 -- The start checkpoint is always lit.
 for _, pad in CollectionService:GetTagged("SoSCheckpoint") do
-	if pad:IsA("BasePart") and pad:GetAttribute("Area") == START_AREA then
+	if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) and pad:GetAttribute("Area") == START_AREA then
 		light(pad, true)
 	end
 end
@@ -251,7 +251,7 @@ RunService.Heartbeat:Connect(function(dt)
 		if root and s and not s.busy then
 			local pos = root.Position
 			for _, pad in pads do
-				if pad:IsA("BasePart") then
+				if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) then
 					local area = pad:GetAttribute("Area")
 					if type(area) == "string" and not s.lit[area] and inside(pad, pos) then
 						s.lit[area] = true
@@ -262,7 +262,7 @@ RunService.Heartbeat:Connect(function(dt)
 			end
 			if os.clock() - s.lastDoorAt > DOOR_COOLDOWN then
 				for _, pad in doors do
-					if pad:IsA("BasePart") and inside(pad, pos) then
+					if pad:IsA("BasePart") and pad:IsDescendantOf(workspace) and inside(pad, pos) then
 						task.spawn(useDoor, player, pad, s)
 						break
 					end

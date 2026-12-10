@@ -638,7 +638,8 @@ end
 ---------------------------------------------------------------------------
 
 local function addSpinner(log: BasePart)
-	if not log:IsA("BasePart") or log:FindFirstChild("SpinHinge") then
+	-- Only parts in the world (a stored copy of the forest keeps its tags).
+	if not log:IsA("BasePart") or not log:IsDescendantOf(workspace) or log:FindFirstChild("SpinHinge") then
 		return
 	end
 	local anchor = Instance.new("Part")
@@ -675,7 +676,7 @@ CollectionService:GetInstanceAddedSignal("SoSSpinner"):Connect(addSpinner)
 type Sinker = { part: BasePart, home: CFrame, depth: number, lastStood: number }
 local sinkers: { Sinker } = {}
 for _, p in CollectionService:GetTagged("SoSSinker") do
-	if p:IsA("BasePart") then
+	if p:IsA("BasePart") and p:IsDescendantOf(workspace) then
 		table.insert(sinkers, { part = p, home = p.CFrame, depth = 0, lastStood = 0 })
 	end
 end
