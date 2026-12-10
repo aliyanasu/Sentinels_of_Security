@@ -7,7 +7,9 @@
 	  - a soft fade to black when walking through a door or being beamed back
 	  - a short note when a checkpoint altar lights up
 	  - a little lantern on the Sentinel in dark places (the Root Tunnels and
-	    inside the Rock: invisible boxes tagged "SoSDark")
+	    inside the Cliff: invisible boxes tagged "SoSDark")
+	  - side challenge timers, the 3-2-1 count before Breezy's race, and the
+	    Breeze Lift (a wind column at the top of Cliffside) once you have won it
 ]]
 
 local Players = game:GetService("Players")
@@ -246,6 +248,88 @@ local function hideTimer()
 	timer.Visible = false
 end
 
+-- The 3-2-1 count ------------------------------------------------------------------
+
+local count = Instance.new("TextLabel")
+count.Name = "Count"
+count.AnchorPoint = Vector2.new(0.5, 0.5)
+count.Position = UDim2.fromScale(0.5, 0.4)
+count.Size = UDim2.fromOffset(240, 140)
+count.BackgroundTransparency = 1
+count.Font = Enum.Font.FredokaOne
+count.TextSize = 110
+count.TextColor3 = Color3.fromRGB(255, 240, 210)
+count.TextStrokeTransparency = 0.4
+count.Visible = false
+count.Parent = gui
+local countScale = Instance.new("UIScale")
+countScale.Parent = count
+
+local function showCount(n: number)
+	count.Text = if n > 0 then tostring(n) else "GO!"
+	count.Visible = true
+	countScale.Scale = 1.5
+	TweenService:Create(countScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	local text = count.Text
+	task.delay(if n > 0 then 0.75 else 0.9, function()
+		if count.Text == text then
+			count.Visible = false
+		end
+	end)
+end
+
+-- The Breeze Lift: yours once you have beaten Breezy. A wind column of soft
+-- swirls at the top of Cliffside; Movement treats it as an updraft.
+local liftMade = false
+local function makeLift()
+	if liftMade or player:GetAttribute("Side_BreezeRace") ~= true then
+		return
+	end
+	local planet = workspace:FindFirstChild("SoSPlanet")
+	local side = planet and planet:FindFirstChild("Side Challenges")
+	local course = side and side:FindFirstChild("BreezeRace")
+	local spot = course and course:FindFirstChild("BreezeLift")
+	if not (spot and spot:IsA("BasePart")) then
+		return
+	end
+	liftMade = true
+	local bottom = spot:GetAttribute("Bottom") :: number
+	local top = spot:GetAttribute("Top") :: number
+	local radius = spot:GetAttribute("Radius") :: number
+	local col = Instance.new("Part")
+	col.Name = "BreezeLift"
+	col.Anchored = true
+	col.CanCollide = false
+	col.CanQuery = false
+	col.CanTouch = false
+	col.Transparency = 1
+	col.Size = Vector3.new(radius * 2, top - bottom, radius * 2)
+	col.CFrame = CFrame.new(spot.Position.X, (top + bottom) / 2, spot.Position.Z)
+	col:SetAttribute("Radius", radius)
+	col:SetAttribute("Bottom", bottom)
+	col:SetAttribute("Top", top)
+	local wind = Instance.new("ParticleEmitter")
+	wind.Color = ColorSequence.new(Color3.fromRGB(220, 245, 240))
+	wind.LightEmission = 0.6
+	wind.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	wind.Size = NumberSequence.new(1, 0.3)
+	wind.Speed = NumberRange.new(18, 24)
+	wind.Lifetime = NumberRange.new(1, 1.6)
+	wind.Rate = 40
+	wind.EmissionDirection = Enum.NormalId.Top
+	wind.Shape = Enum.ParticleEmitterShape.Cylinder
+	wind.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	wind.Parent = col
+	-- A soft glowing ring on the ground marks where to step in.
+	local ring = spot:Clone()
+	ring.Transparency = 0.55
+	ring.Parent = col
+	col.Parent = workspace
+	CollectionService:AddTag(col, "SoSUpdraft")
+end
+player:GetAttributeChangedSignal("Side_BreezeRace"):Connect(makeLift)
+task.defer(makeLift)
+
 -- Events --------------------------------------------------------------------------
 
 ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
@@ -278,6 +362,8 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 		elseif action == "fail" then
 			hideTimer()
 			say(tostring(payload.text))
+		elseif action == "count" then
+			showCount(tonumber(payload.n) or 0)
 		end
 	elseif kind == "note" then
 		say(tostring(payload.text))

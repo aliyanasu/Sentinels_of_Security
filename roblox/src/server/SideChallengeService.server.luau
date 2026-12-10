@@ -5,9 +5,13 @@
 	Runs the eight optional side challenges that tools/ForestBuilder.luau builds
 	under workspace.SoSPlanet["Side Challenges"]:
 
-	  LanternHoopRun  timed: step off Start, fly through every hoop in order, reach Finish
-	  CanopyRing      timed: the same, round the treetops and back to the first platform
-	  BreezeRace      race a little wind sprite to the top terrace of Cliffside
+	  LanternHoopRun  timed (shown as "Lantern Run"): step off Start, run past every
+	                  lantern in order (each lights up), reach Finish
+	  CanopyRing      timed: the same round the treetops, opening a glow-bloom on each
+	                  platform, and back to the first platform
+	  BreezeRace      talk to Breezy the wind sprite (F) at the foot of Cliffside; after a
+	                  3-2-1 count, race it to the top terrace. Win once and the Breeze
+	                  Lift at the top is yours (ForestHUD makes it on your client)
 	  GooHop          reach Finish (spinning logs and sinking lily pads on the way)
 	  ShroomSpiral    reach the lookout on top of the bouncy mushroom spiral
 	  PineconeTumble  reach Nutkin the squirrel at the top of the slope while it throws
@@ -23,7 +27,7 @@
 	axis, lily pads tagged SoSSinker sink while stood on, and pinecones roll.
 
 	ForestEvent kinds it sends (ForestHUD shows them):
-	  "side"   { action = "start" | "gate" | "done" | "fail", name, limit?, time?, best?, gate?, gates? }
+	  "side"   { action = "start" | "gate" | "done" | "fail" | "count", name, limit?, time?, best?, gate?, gates?, n? }
 	  "note"   { text }
 	  "knock"  { velocity }
 ]]
@@ -44,7 +48,7 @@ end
 
 type Info = { name: string, kind: string, limit: number? }
 local INFO: { [string]: Info } = {
-	LanternHoopRun = { name = "Lantern Hoop Run", kind = "gates", limit = 22 },
+	LanternHoopRun = { name = "Lantern Run", kind = "gates", limit = 22 },
 	CanopyRing = { name = "Canopy Ring", kind = "gates", limit = 45 },
 	BreezeRace = { name = "Breeze Race", kind = "race", limit = 34 },
 	GooHop = { name = "Goo Hop", kind = "reach" },
@@ -178,10 +182,42 @@ local function award(player: Player, c: Course, time: number?)
 	send(player, "side", { action = "done", name = c.info.name, time = time, best = best, first = first, newBest = newBest })
 end
 
+-- A gate's light (its "<gate>Lamp" model): the lantern or glow-bloom that
+-- comes on as you pass it.
+local LAMP_DIM = Color3.fromRGB(96, 84, 92)
+local LAMP_ON = Color3.fromRGB(255, 214, 140)
+local function setLamp(c: Course, gate: BasePart, on: boolean)
+	local m = c.model:FindFirstChild(gate.Name .. "Lamp")
+	local flame = m and m:FindFirstChild("Flame")
+	if flame and flame:IsA("BasePart") then
+		flame.Color = if on then LAMP_ON else LAMP_DIM
+		flame.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		local glow = flame:FindFirstChild("Glow")
+		if glow and glow:IsA("PointLight") then
+			glow.Enabled = on
+			glow.Brightness = if on then 1 else 0
+		end
+	end
+end
+local function lampsOff(c: Course)
+	for _, g in c.gates do
+		setLamp(c, g, false)
+	end
+end
+
+local breezyShow: (boolean) -> () = function(_on: boolean) end -- set once Breezy is built
+
 local function endRun(s: PState)
 	local r = s.run
 	if r and r.sprite then
 		r.sprite:Destroy()
+		breezyShow(true)
+	end
+	if r and #r.course.gates > 0 then
+		local c = r.course
+		task.delay(2.5, function()
+			lampsOff(c)
+		end)
 	end
 	s.run = nil
 end
@@ -251,9 +287,11 @@ local function startRun(player: Player, s: PState, c: Course, now: number)
 	r.armed = false
 	r.startedAt = now
 	r.gate = 1
+	lampsOff(c)
 	send(player, "side", { action = "start", name = c.info.name, limit = c.info.limit, gates = #c.gates })
 	if c.info.kind == "race" and c.start then
 		r.sprite = makeSprite(c.start.Position + Vector3.new(0, 4, 0))
+		breezyShow(false)
 	end
 end
 
@@ -278,18 +316,25 @@ local function checkTimed(player: Player, s: PState, pos: Vector3, now: number)
 		end
 		local t = now - r.startedAt
 		if c.info.limit and t > c.info.limit then
-			fail(player, s, if c.info.kind == "race" then "The wind sprite won this time! Try again." else "Out of time! Step on the start pad to try again.")
+			fail(player, s, if c.info.kind == "race" then "Breezy won this time! Talk to it at the foot of the cliff to race again." else "Out of time! Step on the start pad to try again.")
 			return
 		end
 		local g = c.gates[r.gate]
 		if g and (pos - g.Position).Magnitude < 6 then
 			r.gate += 1
+			setLamp(c, g, true)
 			send(player, "side", { action = "gate", name = c.info.name, gate = r.gate - 1, gates = #c.gates })
 		end
 		if r.gate > #c.gates and c.finish and onPad(c.finish, pos, 2) then
 			local time = math.floor(t * 10 + 0.5) / 10
+			local firstWin = c.id == "BreezeRace" and player:GetAttribute("Side_BreezeRace") ~= true
 			endRun(s)
 			award(player, c, time)
+			if firstWin then
+				task.delay(3, function()
+					send(player, "note", { text = "You beat Breezy! A Breeze Lift now swirls at the top of the cliff. Ride it up and glide to The Canopy." })
+				end)
+			end
 			s.blockPad = c.start -- step off the pad before it arms again
 		end
 		return
@@ -304,7 +349,7 @@ local function checkTimed(player: Player, s: PState, pos: Vector3, now: number)
 		s.blockPad = nil
 	end
 	for _, c in courses do
-		if (c.info.kind == "gates" or c.info.kind == "race") and c.start and onPad(c.start, pos) then
+		if c.info.kind == "gates" and c.start and onPad(c.start, pos) then
 			s.run = { course = c, armed = true, startedAt = 0, gate = 1, sprite = nil }
 			if os.clock() - (s.lastNote[c.id] or -100) > 30 then
 				s.lastNote[c.id] = os.clock()
@@ -312,6 +357,114 @@ local function checkTimed(player: Player, s: PState, pos: Vector3, now: number)
 			end
 			return
 		end
+	end
+end
+
+---------------------------------------------------------------------------
+-- Breezy, the Breeze Race's wind sprite. It waits at the start; talk to it
+-- (F) and it counts you in, 3-2-1, then races you up the cliff.
+---------------------------------------------------------------------------
+
+local BREEZY: Dialogue.Speaker = { name = "Breezy", color = Color3.fromRGB(110, 190, 190), pitch = 1.6 }
+local breezeCourse: Course? = nil
+for _, c in courses do
+	if c.id == "BreezeRace" then
+		breezeCourse = c
+	end
+end
+local counting: { [Player]: boolean } = {}
+
+local function countIn(player: Player, c: Course)
+	if counting[player] then
+		return
+	end
+	counting[player] = true
+	local s = pstateOf(player)
+	if s.run then
+		endRun(s)
+	end
+	for n = 3, 1, -1 do
+		send(player, "side", { action = "count", n = n })
+		task.wait(0.8)
+	end
+	send(player, "side", { action = "count", n = 0 })
+	counting[player] = nil
+	if player.Parent then
+		s.run = { course = c, armed = false, startedAt = 0, gate = 1, sprite = nil }
+		startRun(player, s, c, os.clock())
+	end
+end
+
+local function talkBreezy(player: Player)
+	local c = breezeCourse
+	if not c or counting[player] then
+		return
+	end
+	local s = pstateOf(player)
+	if s.run and s.run.course == c then
+		return -- already racing
+	end
+	local lines: { Dialogue.Line } = if player:GetAttribute("Side_BreezeRace") == true
+		then {
+			"Whoosh! You're as fast as the wind!",
+			"The Breeze Lift at the top of the cliff is yours. Jump in, float up high, then glide over to The Canopy!",
+			"Want a rematch? I'll count you in!",
+		}
+		else {
+			"Whoosh! Hi! I'm Breezy, the fastest wind in the whole forest.",
+			"Bet you can't beat me to the top of the cliff!",
+			{ who = "You", text = "You're on!" },
+			"Hehe! Ready? I'll count you in!",
+		}
+	Dialogue.talk(player, BREEZY, lines, function(pl)
+		countIn(pl, c)
+	end)
+end
+
+do
+	local c = breezeCourse
+	if c and c.start then
+		local base = c.start.Position + Vector3.new(0, 3, 0)
+		local b = makeSprite(base)
+		b.Name = "Breezy"
+		local core = b.PrimaryPart :: BasePart
+		core.Size = Vector3.one * 2.6
+		-- Two little eyes, facing the way in from the log bridge.
+		local look = CFrame.lookAt(base, Vector3.new(-96, base.Y, -60))
+		local eyes: { BasePart } = {}
+		for side = -1, 1, 2 do
+			local e = Instance.new("Part")
+			e.Name = "Eye"
+			e.Shape = Enum.PartType.Ball
+			e.Size = Vector3.one * 0.45
+			e.Color = Color3.fromRGB(40, 50, 60)
+			e.Anchored = true
+			e.CanCollide = false
+			e.CanQuery = false
+			e.CanTouch = false
+			e.Parent = b
+			table.insert(eyes, e)
+		end
+		local prompt = Dialogue.prompt(core, "Breezy", "Talk", talkBreezy)
+		breezyShow = function(on: boolean)
+			core.Transparency = if on then 0 else 1
+			for _, e in eyes do
+				e.Transparency = core.Transparency
+			end
+			prompt.Enabled = on
+			for _, d in core:GetChildren() do
+				if d:IsA("Trail") or d:IsA("PointLight") then
+					d.Enabled = on
+				end
+			end
+		end
+		RunService.Heartbeat:Connect(function()
+			local t = os.clock()
+			local cf = look.Rotation + base + Vector3.new(math.cos(t * 1.4) * 1.2, math.sin(t * 2.8) * 0.5, math.sin(t * 1.4) * 1.2)
+			core.CFrame = cf
+			eyes[1].CFrame = cf * CFrame.new(-0.45, 0.3, -1.2)
+			eyes[2].CFrame = cf * CFrame.new(0.45, 0.3, -1.2)
+		end)
 	end
 end
 

@@ -745,8 +745,7 @@ function M.crossing()
 		island(math.cos(a) * 78, math.sin(a) * 78, CLEARING_TOP - 8, 50, f, C.moss)
 	end
 	checkpoint("Mossy Crossing", Vector3.new(18, CLEARING_TOP, 30), f)
-	-- A signpost where the paths meet, and a big old tree for shade.
-	put("Inno/Direction Poles", Vector3.new(-6, CLEARING_TOP, 8), { parent = f, yaw = 30 })
+	-- A big old tree for shade where the paths meet.
 	giantTree(-14, -18, 9, 70, 46, f, { leaf = C.moss, puffs = true, name = "CrossingTree" })
 	for _, t in ipairs({ { 40, -36, "DD/BirchTree1" }, { -38, 38, "DD/RoundTree" }, { 46, 34, "DD/BushyTree" }, { -40, -40, "Inno/Tree 1" } }) do
 		put(t[3], Vector3.new(t[1], CLEARING_TOP, t[2]), { parent = f, scale = 0.9, sink = 0.6 })
@@ -920,7 +919,6 @@ function M.landing()
 	put("Inno/Crate", L + Vector3.new(-26, 0, 16), { parent = f })
 	put("Crates/Low poly crate", L + Vector3.new(-30, 0, 20), { parent = f })
 	put("Inno/Bags", L + Vector3.new(-22, 0, 22), { parent = f })
-	put("Inno/Direction Poles", L + Vector3.new(10, 0, -24), { parent = f, yaw = 0, scale = 0.9 })
 	for _, t in ipairs({ { -36, 30, "DD/PineTree1" }, { 38, 36, "DD/FirTree1" }, { -42, 4, "DD/BirchTree2" } }) do
 		put(t[3], L + Vector3.new(t[1], 0, t[2]), { parent = f, scale = 1.1, sink = 0.6 })
 	end
@@ -965,18 +963,76 @@ function M.roots()
 	put("DD/TallFern1", sp + Vector3.new(-10, 0, 8), { parent = f, collide = false })
 	dress(sp, 14, 7, 14, f)
 
-	-- The vines over the Root Tunnels door, on a big mossy rock.
+	-- Root Hill: the Root Tunnels' way in. A big hill of earth and stone
+	-- bound up in giant roots, with a dark cave mouth curtained by vines. The
+	-- tunnels run under the goo from here to the burrow in the Vault Clearing;
+	-- cracks along the way breathe out a faint glow.
 	local tr = Vector3.new(150, 6, 62)
+	local hill = folder("Root Hill", f)
 	island(tr.X, tr.Z, 6, 30, f, C.moss)
-	put("DD/Boulder1", tr + Vector3.new(8, 0, -6), { parent = f, scale = 3.2, sink = 2, yaw = 0 })
-	local doorBase = tr + Vector3.new(-4, 0, -2)
-	local face = Vector3.new(-1, 0, 0.3).Unit
-	part({ Name = "Hole", Size = Vector3.new(6, 8, 2), CFrame = CFrame.lookAt(doorBase + Vector3.new(0, 4, 0), doorBase + Vector3.new(0, 4, 0) + face), Color = C.dark, Parent = f })
-	for k = -2, 2 do
-		local p = doorBase + Vector3.new(0, 4, 0) + Vector3.new(face.Z, 0, -face.X) * (k * 1.3) + face * 1.2
-		put("DD/Kelp1", Vector3.new(p.X, doorBase.Y, p.Z), { parent = f, scale = 0.5, collide = false, yaw = 0 })
+	local H = Vector3.new(tr.X + 32, 0, tr.Z - 14) -- the hill's middle, behind the mouth
+	island(H.X, H.Z, 16, 46, hill, C.moss)
+	island(H.X + 8, H.Z - 6, 27, 34, hill, C.deep)
+	island(H.X + 14, H.Z - 10, 36, 22, hill, C.moss)
+	-- Giant roots arching over the hill and down into the goo.
+	for k = 1, 6 do
+		local a = k / 6 * 2 * math.pi + 0.4
+		local out = Vector3.new(math.cos(a), 0, math.sin(a))
+		local from = Vector3.new(H.X + 10, 38, H.Z - 8)
+		local to = Vector3.new(H.X + 10, GOO_TOP, H.Z - 8) + out * 42
+		local mid = (from + to) / 2 + Vector3.new(0, 6, 0)
+		mesh("DD/Log/Log", Vector3.new(6, 5, (to - from).Magnitude + 4), CFrame.lookAt(mid, to), C.bark, hill, "GiantRoot")
 	end
-	doorPad(CFrame.lookAt(doorBase + Vector3.new(0, 4, 0) + face * 1.5, doorBase + Vector3.new(0, 4, 0) + face * 3), Vector3.new(5, 7, 2), "TunnelIn", f)
+	put("DD/PineTree1", Vector3.new(H.X + 14, 36, H.Z - 10), { parent = hill, scale = 1.4, sink = 0.5 })
+	-- The cave mouth faces the islands; a short dark passage runs into the hill
+	-- before the tunnels proper.
+	local face = Vector3.new(-1, 0, 0.3).Unit
+	local right = Vector3.new(face.Z, 0, -face.X)
+	local mouth = tr + Vector3.new(-2, 0, -1)
+	local into = -face
+	local cave = folder("CaveMouth", hill)
+	local depth = 9
+	local cf = CFrame.lookAt(mouth + into * (depth / 2), mouth + into * depth)
+	part({ Name = "Floor", Size = Vector3.new(10, 2, depth), CFrame = cf * CFrame.new(0, -1, 0), Color = C.earth, Parent = cave })
+	part({ Name = "Roof", Size = Vector3.new(14, 3, depth + 2), CFrame = cf * CFrame.new(0, 11.5, 0), Color = C.earth, Parent = cave })
+	for side = -1, 1, 2 do
+		part({ Name = "Wall", Size = Vector3.new(3, 12, depth), CFrame = cf * CFrame.new(side * 6.5, 5, 0), Color = C.rock:Lerp(C.dark, 0.3), Parent = cave })
+	end
+	part({ Name = "Dark", Size = Vector3.new(10, 10, 1), CFrame = cf * CFrame.new(0, 5, -depth / 2 + 0.5), Color = C.dark, Material = Enum.Material.SmoothPlastic, Parent = cave })
+	-- Boulders bank up both sides of the passage into the hill.
+	for side = -1, 1, 2 do
+		put("DD/Boulder1", mouth + into * 5 + right * side * 13, { parent = cave, scale = 2.2, sink = 1 })
+	end
+	-- Arching roots round the mouth, and vines hanging across it.
+	for side = -1, 1, 2 do
+		local p = mouth + right * side * 7 + Vector3.new(0, 6, 0)
+		mesh("DD/Log/Log", Vector3.new(4, 3.5, 16), CFrame.lookAt(p, p + Vector3.new(0, 1, 0) - right * side * 0.35), C.bark, cave, "ArchRoot")
+	end
+	part({ Name = "Lintel", Size = Vector3.new(18, 4, 5), CFrame = CFrame.lookAt(mouth + Vector3.new(0, 12, 0), mouth + Vector3.new(0, 12, 0) + face), Color = C.bark, Parent = cave })
+	for k = -2, 2 do
+		local p = mouth + right * (k * 1.8) + face * 0.5
+		put("DD/Kelp1", Vector3.new(p.X, mouth.Y + 1, p.Z), { parent = cave, scale = 0.6, collide = false, yaw = 0 })
+	end
+	local cool = part({ Name = "Glow", Size = Vector3.new(1, 1, 1), CFrame = cf * CFrame.new(0, 4, -depth / 2 + 2), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = cave })
+	light(cool, C.crystal, 14, 0.5)
+	darkVolume(cf * CFrame.new(0, 5, 0), Vector3.new(10, 11, depth), cave)
+	doorPad(cf * CFrame.new(0, 4, -depth / 2 + 3), Vector3.new(10, 8, 2), "TunnelIn", cave)
+	-- Glowing cracks above the tunnels, on little root islets toward the Vault
+	-- Clearing's burrow. Each sits only where nothing else stands.
+	local check = OverlapParams.new()
+	check.FilterType = Enum.RaycastFilterType.Exclude
+	check.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience") }
+	for i, p in ipairs({ Vector3.new(206, 0, 74), Vector3.new(226, 0, 46), Vector3.new(240, 0, 20) }) do
+		local t = i * 0.4
+		local hits = workspace:GetPartBoundsInBox(CFrame.new(p.X, 30, p.Z), Vector3.new(24, 50, 24), check)
+		if #hits == 0 then
+			island(p.X, p.Z, 6, 16, hill, C.deep)
+			local crack = part({ Name = "Crack", Size = Vector3.new(5, 0.3, 1.6), CFrame = CFrame.new(p.X, 6.1, p.Z) * CFrame.Angles(0, t * 9, 0), Color = C.crystal, Material = Enum.Material.Neon, Transparency = 0.3, CanCollide = false, CanQuery = false, Parent = hill })
+			light(crack, C.crystal, 12, 0.6)
+			local root2 = Vector3.new(p.X, 6, p.Z)
+			mesh("DD/Log/Log", Vector3.new(3, 2.5, 14), CFrame.lookAt(root2 + Vector3.new(3, 0.5, 0), root2 + Vector3.new(10, -3, 4)), C.bark, hill, "Root")
+		end
+	end
 
 	-- Up to the Vault Clearing: stumps climbing from the roots.
 	local up = folder("ClimbToClearing", f)
@@ -1363,17 +1419,22 @@ function M.hollowTree()
 end
 
 ---------------------------------------------------------------------------
--- The Rock (between the Mossy Crossing and Cliffside): a big hollow crag.
--- A wooden door at its foot leads inside, where crystal ledges and moving
--- stone platforms climb through the dark to a door high on the far side,
--- which opens onto Cliffside's upper terraces.
+-- The Cliff Hollow: Cliffside's tallest buttress, part of the cliff that rises
+-- behind the terraces, and hollow inside. A wooden door at its foot leads in,
+-- where crystal ledges and moving stone platforms climb through the dark to a
+-- door high on the far side, which opens onto a stone ledge along the cliff to
+-- Cliffside's upper terraces. (The code still calls it "the Rock".)
 ---------------------------------------------------------------------------
 
 local ROCK = { x = -84, z = -160, r = 26, floor = 24, top = 92, sides = 16 }
 
 function M.theRock()
 	setup(false)
-	local f = area("The Rock")
+	local old = root:FindFirstChild("The Rock")
+	if old then
+		old:Destroy()
+	end
+	local f = area("Cliff Hollow")
 	local RC = Vector3.new(ROCK.x, ROCK.floor, ROCK.z)
 	local IN = ROCK.r - 4
 	local isle = Vector3.new(-74, 24, -104)
@@ -1384,12 +1445,12 @@ function M.theRock()
 	local step = RC + doorDir * (ROCK.r + 7)
 	pillar(step.X, step.Z, 24, 16, f)
 
-	local inside = folder("Inside the Rock", f)
+	local inside = folder("Inside the Cliff", f)
 	part({ Name = "Floor", Size = Vector3.new(IN * 2 + 2, 4, IN * 2 + 2), CFrame = CFrame.new(RC - Vector3.new(0, 3, 0)), Color = C.dark, Parent = inside })
 	gooPit(CFrame.new(RC - Vector3.new(0, 0.5, 0)), Vector3.new(IN * 2, 1, IN * 2), inside)
 	local entry = around(RC, doorA, IN - 4.5, ROCK.floor)
 	part({ Name = "EntryLedge", Size = Vector3.new(20, 2, 9), CFrame = CFrame.lookAt(entry, Vector3.new(RC.X, entry.Y, RC.Z)), Color = C.rockTop, Parent = inside })
-	checkpoint("Inside the Rock", entry + doorRight * 6 + Vector3.new(0, 1, 0), inside)
+	checkpoint("Inside the Cliff", entry + doorRight * 6 + Vector3.new(0, 1, 0), inside)
 
 	-- The route: crystal ledges round the walls, a stone platform gliding across
 	-- the middle, a stone lift, then the last ledges up to the high door.
@@ -1416,7 +1477,7 @@ function M.theRock()
 	local land = around(RC, a, 18.5, y - 1)
 	local landDir = Vector3.new(math.cos(a), 0, math.sin(a))
 	part({ Name = "Landing", Size = Vector3.new(16, 2, 8), CFrame = CFrame.lookAt(land, Vector3.new(RC.X, land.Y, RC.Z)), Color = C.rockTop, Parent = route })
-	checkpoint("Rock Halfway", land + Vector3.new(-landDir.Z, 0, landDir.X) * 5 + Vector3.new(0, 1, 0), inside)
+	checkpoint("Cliff Halfway", land + Vector3.new(-landDir.Z, 0, landDir.X) * 5 + Vector3.new(0, 1, 0), inside)
 	for _ = 1, 3 do
 		ledge()
 	end
@@ -1450,13 +1511,14 @@ function M.theRock()
 		name = "RockWalls",
 		gaps = { { angle = doorA, bottom = ROCK.floor, top = ROCK.floor + 10 }, { angle = exitA, bottom = y, top = y + 10 } },
 	})
+	-- A flat, craggy top, level with the cliff ridge behind it.
 	local capM = folder("RockCap", f)
-	local apex = Vector3.new(RC.X + 3, ROCK.top + 14, RC.Z - 2)
-	for k = 0, ROCK.sides - 1 do
-		local rim = around(RC, k / ROCK.sides * 2 * math.pi, ROCK.r - 1, ROCK.top - 2)
-		local mid = (rim + apex) / 2
-		part({ Name = "Cap", Size = Vector3.new(2 * ROCK.r * math.tan(math.pi / ROCK.sides) + 3, 4, (apex - rim).Magnitude + 5), CFrame = CFrame.lookAt(mid, apex), Color = if k % 3 == 0 then C.rockTop else C.rock, Parent = capM })
+	part({ Name = "Top", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, ROCK.r * 2 + 4, ROCK.r * 2 + 4), CFrame = CFrame.new(RC.X, ROCK.top + 0.5, RC.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = C.rock, Parent = capM })
+	pillar(RC.X - 6, RC.Z - 4, ROCK.top + 6, 22, capM)
+	for k = 1, 4 do
+		put(if k % 2 == 0 then "DD/Boulder1" else "DD/Rock3", around(RC, k * 1.6, ROCK.r - 6, ROCK.top + 3), { parent = capM, scale = rng:NextNumber(1.2, 1.8), sink = 1 })
 	end
+	put("DD/PineTree2", around(RC, 0.6, ROCK.r - 10, ROCK.top + 3), { parent = capM, scale = 1.1, sink = 0.5 })
 	-- Wooden doors in both openings, swung open.
 	for _, d in ipairs({ { doorA, ROCK.floor }, { exitA, y } }) do
 		local dd = Vector3.new(math.cos(d[1]), 0, math.sin(d[1]))
@@ -1469,13 +1531,45 @@ function M.theRock()
 		part({ Name = "Planks", Size = Vector3.new(0.8, 9, 6.6), CFrame = cf * CFrame.new(-3.4, 4.6, -4.6) * CFrame.Angles(0, math.rad(-15), 0), Color = C.plank, Parent = fm })
 	end
 	-- Outside the high door: a ledge and a log bridge onto Cliffside.
+	-- A flat stone threshold from the cliff foot in through the door.
+	local inDir = Vector3.new(math.cos(doorA), 0, math.sin(doorA))
+	local th = Vector3.new(RC.X, ROCK.floor - 1, RC.Z) + inDir * (ROCK.r + 2)
+	part({ Name = "Threshold", Size = Vector3.new(8, 2, 12), CFrame = CFrame.lookAt(th, th + inDir), Color = C.rockTop, Parent = f })
 	local outP = Vector3.new(RC.X, y, RC.Z) + exitDir * (ROCK.r + 4)
 	part({ Name = "OutLedge", Size = Vector3.new(12, 2, 8), CFrame = CFrame.lookAt(outP - Vector3.new(0, 1, 0), outP - Vector3.new(0, 1, 0) + exitDir), Color = C.rockTop, Parent = f })
+	-- A stone ledge along the cliff face carries on to the fifth terrace.
 	local t5 = Vector3.new(-140, 72, -168)
 	local toT5 = Vector3.new(t5.X - outP.X, 0, t5.Z - outP.Z)
-	local land5 = t5 - toT5.Unit * 13
-	logBridge(outP + toT5.Unit * 4, land5, 7, f)
+	local ledgeFrom = outP + toT5.Unit * 6
+	local ledgeTo = t5 - toT5.Unit * 10
+	local nLedge = math.max(2, math.ceil((ledgeTo - ledgeFrom).Magnitude / 9))
+	for i = 0, nLedge do
+		local p = ledgeFrom:Lerp(Vector3.new(ledgeTo.X, 72, ledgeTo.Z), i / nLedge)
+		pillar(p.X, p.Z, math.floor(math.min(y - 2, 72 + (1 - i / nLedge) * (y - 2 - 72))), 13, f)
+	end
 	hangingLantern(outP + Vector3.new(0, 14, 0) + exitDir * 3, y + 6, f)
+
+	-- The cliff around it. At its foot, stone ground joins the door to
+	-- Cliffside's lower terraces; behind, a high ridge runs from the buttress
+	-- round behind the upper terraces, so the terraces read as steps cut into
+	-- one cliff.
+	local cliff = folder("Cliff", f)
+	for _, p in ipairs({ { -100, -122, 24, 16 }, { -112, -116, 24, 14 }, { -66, -126, 22, 14 } }) do
+		pillar(p[1], p[2], p[3], p[4], cliff)
+	end
+	local ridge = {
+		{ -84, -196, 98, 30 }, { -112, -192, 94, 30 }, { -60, -192, 88, 24 },
+		{ -140, -200, 100, 34 }, { -170, -206, 106, 34 }, { -200, -206, 104, 34 },
+		{ -222, -178, 108, 34 }, { -224, -146, 100, 32 }, { -212, -114, 90, 30 }, { -200, -86, 74, 28 },
+	}
+	for _, p in ipairs(ridge) do
+		pillar(p[1], p[2], p[3], p[4], cliff)
+		-- Pines on the far ridge only (the nearer ridge sits under the Canopy Ring).
+		if p[1] < -130 then
+			put("DD/PineTree" .. rng:NextInteger(1, 2), Vector3.new(p[1] + rng:NextNumber(-6, 6), p[3], p[2] + rng:NextNumber(-6, 6)), { parent = cliff, scale = rng:NextNumber(1, 1.4), sink = 0.5 })
+		end
+		task.wait()
+	end
 
 	-- Crystals rising out of the goo inside, and boulders and ferns outside.
 	for k = 1, 7 do
@@ -1494,6 +1588,94 @@ end
 ---------------------------------------------------------------------------
 -- The edge of the forest: giant silhouettes fading into the fog
 ---------------------------------------------------------------------------
+
+---------------------------------------------------------------------------
+-- Forest paths: ways that join neighbouring areas straight to each other, so
+-- the Mossy Crossing is a handy middle, not the only way round.
+---------------------------------------------------------------------------
+
+-- Steps from one place to the next. Each step is { x, z, top, width, kind }:
+-- "stump", "isle" (a little grassy island), "rock" (a stone pillar) or "log"
+-- (a fallen log lying from the step before to this point).
+local function path(steps, parent)
+	local prev
+	for _, s in ipairs(steps) do
+		local p = Vector3.new(s[1], s[3], s[2])
+		if s[5] == "stump" then
+			stump(s[1], s[2], s[3], s[4], parent)
+		elseif s[5] == "isle" then
+			island(s[1], s[2], s[3], s[4], parent, C.moss)
+			dress(p, s[4] * 0.3, s[3], 3, parent)
+		elseif s[5] == "rock" then
+			pillar(s[1], s[2], s[3], s[4], parent)
+		elseif s[5] == "log" and prev then
+			logBridge(prev, p, s[4], parent)
+		end
+		prev = p
+	end
+end
+
+function M.links()
+	setup(false)
+	local f = area("Forest Paths")
+	-- Lantern Walk's third deck down to Cliffside: a fallen log, an islet and
+	-- two stumps.
+	path({
+		{ -117, -6, 32, 0, "start" },
+		{ -111, -27, 28.5, 6, "log" },
+		{ -110, -30, 28, 16, "isle" },
+		{ -104, -43, 26, 10, "stump" },
+		{ -99, -54, 25, 10, "stump" },
+	}, f)
+	-- The Hollow Tree's island over to the foot of the Cliff Hollow.
+	path({
+		{ -24, -145, 11, 10, "stump" },
+		{ -36, -140, 14, 10, "stump" },
+		{ -49, -134, 17, 16, "isle" },
+		{ -66, -126, 22, 14, "rock" },
+	}, f)
+	-- Mushroom Shelf's lowest shelf east to the Vault Clearing's gate.
+	path({
+		{ 141, -81, 22, 10, "stump" },
+		{ 151, -71, 21, 10, "stump" },
+		{ 162, -58, 20, 16, "isle" },
+		{ 163, -58, 20, 0, "start" },
+		{ 189, -33, 20, 6, "log" },
+	}, f)
+end
+
+-- Deep forest: giant trunks filling the gaps between the areas, so you can't
+-- see from one side of the forest to the other. Each one only goes where it
+-- blocks no ledge, path or jump.
+function M.forestFill()
+	setup(false)
+	local f = area("Deep Forest")
+	local check = OverlapParams.new()
+	check.FilterType = Enum.RaycastFilterType.Exclude
+	check.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience"), markersF }
+	local placed = 0
+	for gx = -270, 270, 30 do
+		for gz = -290, 250, 30 do
+			local x, z = gx + rng:NextNumber(-9, 9), gz + rng:NextNumber(-9, 9)
+			local d = math.sqrt(x * x + z * z)
+			if d > 70 and d < 290 then
+				local trunkW = rng:NextNumber(7, 12)
+				local top = rng:NextNumber(58, 96)
+				local canW = rng:NextNumber(26, 40)
+				local col = workspace:GetPartBoundsInBox(CFrame.new(x, (GOO_TOP + 3 + top) / 2, z), Vector3.new(trunkW + 18, top - GOO_TOP - 3, trunkW + 18), check)
+				local crown = #col == 0 and workspace:GetPartBoundsInBox(CFrame.new(x, top - 4, z), Vector3.new(canW + 10, 24, canW + 10), check)
+				if crown and #crown == 0 then
+					giantTree(x, z, trunkW, top, canW, f, { leaf = if placed % 3 == 0 then C.deep elseif placed % 3 == 1 then C.sage else C.moss, canopySolid = false })
+					placed += 1
+					if placed % 6 == 0 then
+						task.wait()
+					end
+				end
+			end
+		end
+	end
+	return placed
+end
 
 function M.edge()
 	setup(false)
@@ -1720,15 +1902,41 @@ local function pad(name, pos, size, color, parent)
 	return p
 end
 
-local function hoop(name, cf, radius, parent)
-	local m = folder(name .. "Hoop", parent)
-	local n = 14
-	for k = 0, n - 1 do
-		local a = k / n * 2 * math.pi
-		local seg = 2 * radius * math.sin(math.pi / n) + 0.2
-		part({ Name = "Ring", Size = Vector3.new(0.5, 0.5, seg), CFrame = cf * CFrame.Angles(0, 0, a) * CFrame.new(radius, 0, 0) * CFrame.Angles(math.rad(90), 0, 0), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = m })
+-- A course gate: an invisible point the run must pass (`name`), and beside
+-- it a light that starts dark and comes on as you pass (`name`Lamp, its
+-- part "Flame" with a PointLight "Glow"; SideChallengeService lights it).
+local LAMP_DIM = rgb(96, 84, 92)
+local function gatePoint(name, pos, parent)
+	part({ Name = name, Size = Vector3.new(1, 1, 1), CFrame = CFrame.new(pos), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = parent })
+end
+local function gateFlame(m, cf, size, shape)
+	local f = part({ Name = "Flame", Shape = shape or Enum.PartType.Ball, Size = size, CFrame = cf, Color = LAMP_DIM, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = m })
+	local l = light(f, C.lamp, 14, 0)
+	l.Name = "Glow"
+	l.Enabled = false
+	return f
+end
+-- A lantern post standing at the edge of a rope bridge's plank at `base`,
+-- its little lantern hanging over the walkway's side.
+local function gateLantern(name, base, side, parent)
+	local m = folder(name .. "Lamp", parent)
+	local foot = base + side * 2.9
+	part({ Name = "Pole", Size = Vector3.new(0.6, 7.5, 0.6), CFrame = CFrame.new(foot + Vector3.new(0, 3.4, 0)), Color = C.plankDark, Parent = m })
+	part({ Name = "Arm", Size = Vector3.new(0.4, 0.4, 2.2), CFrame = CFrame.lookAt(foot + Vector3.new(0, 7, 0) - side * 0.9, foot + Vector3.new(0, 7, 0) - side * 3), Color = C.plankDark, CanCollide = false, Parent = m })
+	local hang = foot - side * 1.8 + Vector3.new(0, 5.6, 0)
+	part({ Name = "Cage", Size = Vector3.new(1.3, 1.7, 1.3), CFrame = CFrame.new(hang), Color = C.plankDark, Transparency = 0.55, CanCollide = false, CanQuery = false, Parent = m })
+	gateFlame(m, CFrame.new(hang), Vector3.new(0.9, 0.9, 0.9))
+	return m
+end
+-- A glow-bloom: a curled stem with a closed bud that opens into light.
+local function gateBloom(name, base, parent)
+	local m = folder(name .. "Lamp", parent)
+	part({ Name = "Stem", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3.2, 0.5, 0.5), CFrame = CFrame.new(base + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.moss, CanCollide = false, CanQuery = false, Parent = m })
+	for k = 1, 2 do
+		local a = k * math.pi
+		part({ Name = "Leaf", Size = Vector3.new(1.4, 0.2, 0.7), CFrame = CFrame.new(base + Vector3.new(math.cos(a) * 0.7, 1, math.sin(a) * 0.7)) * CFrame.Angles(0, -a, math.rad(20)), Color = C.sage, CanCollide = false, CanQuery = false, Parent = m })
 	end
-	part({ Name = name, Size = Vector3.new(1, 1, 1), CFrame = cf, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = parent })
+	gateFlame(m, CFrame.new(base + Vector3.new(0, 3.6, 0)), Vector3.new(1.6, 1.9, 1.6))
 	return m
 end
 
@@ -1759,8 +1967,9 @@ function M.sideChallenges()
 		return m
 	end
 
-	-- 1. Lantern Hoop Run: hoops over the two rope bridges of the Lantern Walk,
-	-- from the first deck to the third.
+	-- 1. Lantern Run: dark lanterns on posts along the two rope bridges of the
+	-- Lantern Walk. Run from the first deck to the third and each one you pass
+	-- lights up.
 	do
 		local m = course("LanternHoopRun")
 		local T = { { x = -112, z = 150, top = 22 }, { x = -168, z = 86, top = 28 }, { x = -118, z = 16, top = 32 } }
@@ -1776,8 +1985,10 @@ function M.sideChallenges()
 			local a, b = edge(T[i], T[i + 1]), edge(T[i + 1], T[i])
 			for _, t in ipairs({ 0.25, 0.5, 0.75 }) do
 				g += 1
-				local p = a:Lerp(b, t) - Vector3.new(0, math.sin(t * math.pi) * math.min(3, (b - a).Magnitude / 30), 0) + Vector3.new(0, 3.6, 0)
-				hoop("Gate" .. g, CFrame.lookAt(p, p + (b - a)), 4.6, m)
+				local plank = a:Lerp(b, t) - Vector3.new(0, math.sin(t * math.pi) * math.min(3, (b - a).Magnitude / 30), 0)
+				gatePoint("Gate" .. g, plank + Vector3.new(0, 3, 0), m)
+				local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit
+				gateLantern("Gate" .. g, plank - Vector3.new(0, 0.6, 0), Vector3.new(flat.Z, 0, -flat.X) * (if g % 2 == 0 then 1 else -1), m)
 			end
 		end
 		local s = at(T[1]) + Vector3.new(T[2].x - T[1].x, 0, T[2].z - T[1].z).Unit * 11
@@ -1813,8 +2024,8 @@ function M.sideChallenges()
 	task.wait()
 
 	-- 3. Canopy Ring: the leaf platforms around The Canopy's edge, with more
-	-- between them, joined by rope bridges into a loop. Start and finish on
-	-- the first platform.
+	-- between them, joined by rope bridges into a loop. A closed glow-bloom
+	-- on each opens as you pass. Start and finish on the first platform.
 	local hollowTop = HOLLOW.canopyTop
 	local hc = Vector3.new(HOLLOW.x, hollowTop, HOLLOW.z)
 	local ringR = 88
@@ -1843,7 +2054,10 @@ function M.sideChallenges()
 				mesh("ForestTiles/Tree/TreeLeaves", Vector3.new(15, 4, 15), CFrame.new(p.pos - Vector3.new(0, 2, 0)), C.sage, m, "RingLeaf")
 			end
 			if i > 1 then
-				hoop("Gate" .. (i - 1), CFrame.lookAt(p.pos + Vector3.new(0, 4.4, 0), p.pos + Vector3.new(0, 4.4, 0) + (p.pos - hc) * Vector3.new(1, 0, 1)) * CFrame.Angles(0, math.rad(90), 0), 4.4, m)
+				-- A glow-bloom on the platform's outer edge opens as you pass.
+				gatePoint("Gate" .. (i - 1), p.pos + Vector3.new(0, 3, 0), m)
+				local out = (p.pos - hc) * Vector3.new(1, 0, 1)
+				gateBloom("Gate" .. (i - 1), p.pos + out.Unit * 4.5, m)
 			end
 		end
 		for i, p in ipairs(ringPlats) do
@@ -1926,23 +2140,52 @@ function M.sideChallenges()
 	end
 	task.wait()
 
-	-- 6. Breeze Race: race a little wind sprite from the first terrace of
-	-- Cliffside to the top one.
+	-- 6. Breeze Race: Breezy the wind sprite waits at the foot of Cliffside.
+	-- Talk to it and it counts you in, then races you up the terraces to the
+	-- top one. Beat it once and a Breeze Lift swirls at the top for you: a wind
+	-- column to ride up and glide across to The Canopy.
 	do
 		local m = course("BreezeRace")
 		local ter = {
 			{ x = -96, z = -78, top = 24 },
 			{ x = -126, z = -110, top = 24 },
-			{ x = -156, z = -84, top = 40 },
+			{ x = -156, z = -94, top = 40 }, -- beside the chimney, not through it
 			{ x = -170, z = -130, top = 56 },
 			{ x = -140, z = -168, top = 72 },
 			{ x = -188, z = -176, top = 88 },
 		}
-		pad("Start", Vector3.new(-104, 24, -86), 6, C.lamp, m)
+		-- Where Breezy waits: on the first terrace, off the path in from the
+		-- log bridge.
+		local start = Vector3.new(-106, 23, -78)
+		part({ Name = "Start", Size = Vector3.new(2, 2, 2), CFrame = CFrame.new(start), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		-- Its route: just above each terrace, raised wherever it would clip
+		-- a trunk, a ledge or the chimney.
+		local cast = RaycastParams.new()
+		cast.FilterType = Enum.RaycastFilterType.Exclude
+		cast.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience"), m }
+		local pts = { start + Vector3.new(0, 4, 0) }
 		for i = 2, #ter do
-			part({ Name = "Way" .. (i - 1), Size = Vector3.new(1, 1, 1), Position = Vector3.new(ter[i].x, ter[i].top + 6, ter[i].z), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+			table.insert(pts, Vector3.new(ter[i].x, ter[i].top + 7, ter[i].z))
 		end
-		pad("Finish", Vector3.new(ter[6].x + 6, ter[6].top, ter[6].z + 4), 8, C.spring, m)
+		for i = 2, #pts do
+			for _ = 1, 10 do
+				local d = pts[i] - pts[i - 1]
+				if not workspace:Spherecast(pts[i - 1], 2, d, cast) then
+					break
+				end
+				pts[i] += Vector3.new(0, 3, 0)
+			end
+		end
+		for i = 2, #pts do
+			part({ Name = "Way" .. (i - 1), Size = Vector3.new(1, 1, 1), Position = pts[i], Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		end
+		-- The finish is the top terrace's highest stone; the Breeze Lift stands
+		-- on its lower step, the side toward The Canopy.
+		pad("Finish", Vector3.new(-196, 88, -174), 8, C.spring, m)
+		local lift = part({ Name = "BreezeLift", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, 10, 10), CFrame = CFrame.new(-180, 82.25, -179) * CFrame.Angles(0, 0, math.rad(90)), Color = rgb(210, 240, 236), Material = Enum.Material.Glass, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		lift:SetAttribute("Radius", 5)
+		lift:SetAttribute("Bottom", 81)
+		lift:SetAttribute("Top", HOLLOW.canopyTop + 55)
 	end
 	task.wait()
 
@@ -1970,7 +2213,6 @@ function M.sideChallenges()
 		pad("Start", lo - d * 4, 6, C.lamp, m)
 		pad("Finish", hi + d * 12, 7, C.spring, m)
 		part({ Name = "ConeSpawn", Size = Vector3.new(1, 1, 1), Position = hi - d * 3 + Vector3.new(0, 4, 0), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
-		put("Inno/Direction Poles", hi + d * 16 + right * 6, { parent = m, yaw = 105 })
 	end
 end
 
@@ -2060,6 +2302,9 @@ function M.build()
 	M.interiors()
 	M.challenges()
 	M.sideChallenges()
+	M.links()
+	task.wait()
+	M.forestFill()
 	M.lighting()
 	local base = workspace:FindFirstChild("Baseplate")
 	if base then

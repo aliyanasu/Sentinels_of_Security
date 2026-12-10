@@ -30,7 +30,7 @@ PlanetInfo.ZONES = {
 	clearing = "Vault Clearing",
 	crossing = "Mossy Crossing",
 	canopy = "The Canopy",
-	rock = "Inside the Rock",
+	rock = "Inside the Cliff",
 	hollow = "Inside the Hollow Tree",
 	tunnels = "Root Tunnels",
 }
