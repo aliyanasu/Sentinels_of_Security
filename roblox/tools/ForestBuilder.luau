@@ -1533,51 +1533,122 @@ function M.interiors()
 		unmark(name)
 	end
 
-	-- The Root Tunnels: a dark, winding tunnel lit only by your lantern, goo
-	-- puddles, a side pocket with capsule 7, and a burrow out by the Vault.
+	-- The Root Tunnels: roomy round chambers joined by wide tunnels, lit only
+	-- by your lantern. Goo puddles with stepping stones, a side pocket with
+	-- capsule 7, the Echo Stones chamber, and a burrow out by the Vault.
 	local T0 = Vector3.new(2000, 400, 600)
 	local tun = folder("Root Tunnels", f)
 	tun:SetAttribute("Dark", true)
-	local pts = { Vector3.new(-90, 0, 0), Vector3.new(-40, 0, 20), Vector3.new(10, 0, -10), Vector3.new(60, 0, 15), Vector3.new(100, 0, -5) }
-	for i = 1, #pts - 1 do
-		local a, b = T0 + pts[i], T0 + pts[i + 1]
+	local HALF, HIGH = 10, 18 -- tunnel half width and height inside
+	local rooms = {
+		{ p = Vector3.new(-90, 0, 0), r = 15 },
+		{ p = Vector3.new(-40, 0, 20), r = 15 },
+		{ p = Vector3.new(10, 0, -10), r = 17 },
+		{ p = Vector3.new(60, 0, 15), r = 21 },
+		{ p = Vector3.new(100, 0, -5), r = 15 },
+	}
+	local openings = {}
+	for i, rm in ipairs(rooms) do
+		rm.c = T0 + rm.p
+		openings[i] = {}
+	end
+	local function addOpening(i, toward, half)
+		local c = rooms[i].c
+		table.insert(openings[i], { a = math.atan2(toward.Z - c.Z, toward.X - c.X), half = half })
+	end
+	-- A straight tunnel from a (on one room's wall) to b, half `half` wide.
+	local function tunnel(a, b, half, name, closed)
 		local d = b - a
 		local cf = CFrame.lookAt((a + b) / 2, b)
-		local len = d.Magnitude + 14
-		part({ Name = "Floor", Size = Vector3.new(16, 2, len), CFrame = cf * CFrame.new(0, -1, 0), Color = C.earth, Parent = tun })
-		part({ Name = "Roof", Size = Vector3.new(20, 2, len), CFrame = cf * CFrame.new(0, 13, 0), Color = C.earth, Parent = tun })
+		local len = d.Magnitude
+		part({ Name = name .. "Floor", Size = Vector3.new(half * 2 + 4, 2, len + 2), CFrame = cf * CFrame.new(0, -1, 0), Color = C.earth, Parent = tun })
+		part({ Name = name .. "Roof", Size = Vector3.new(half * 2 + 4, 2, len + 2), CFrame = cf * CFrame.new(0, HIGH + 1, 0), Color = C.earth, Parent = tun })
 		for side = -1, 1, 2 do
-			part({ Name = "Wall", Size = Vector3.new(2, 14, len), CFrame = cf * CFrame.new(side * 9, 6, 0), Color = C.bark, Parent = tun })
+			part({ Name = "Wall", Size = Vector3.new(2, HIGH + 2, len), CFrame = cf * CFrame.new(side * (half + 1), HIGH / 2, 0), Color = C.bark, Parent = tun })
 		end
-		-- Roots hanging from the roof.
-		for _ = 1, 3 do
-			local p = cf * CFrame.new(rng:NextNumber(-5, 5), 10, rng:NextNumber(-len / 3, len / 3))
+		if closed then
+			part({ Name = "Wall", Size = Vector3.new(half * 2 + 4, HIGH + 2, 2), CFrame = cf * CFrame.new(0, HIGH / 2, -len / 2 - 1), Color = C.bark, Parent = tun })
+		end
+		for _ = 1, math.floor(len / 14) do
+			local p = cf * CFrame.new(rng:NextNumber(-half + 2, half - 2), HIGH - 3, rng:NextNumber(-len / 2.5, len / 2.5))
 			mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(1, 6, 1), p, C.bark, tun, "HangingRoot").CanCollide = false
 		end
+		return cf, len
 	end
-	-- Goo puddles across the tunnel, with stepping rocks.
-	for _, gp in ipairs({ { -15, 7 }, { 35, 3 } }) do
-		local p = T0 + Vector3.new(gp[1], 0, gp[2])
-		gooPit(CFrame.new(p + Vector3.new(0, 0.1, 0)), Vector3.new(22, 0.4, 16), tun)
-		for s = -1, 1 do
-			put("DD/Rock" .. (s + 3), p + Vector3.new(s * 7, 0, 0), { parent = tun, scale = 0.42, top = p.Y + 1.6, name = "SteppingStone" })
-		end
+	-- Tunnels between the rooms, each starting where its walls meet the rooms' walls.
+	local legs = {}
+	for i = 1, #rooms - 1 do
+		local A, B = rooms[i], rooms[i + 1]
+		local dir = Vector3.new(B.c.X - A.c.X, 0, B.c.Z - A.c.Z).Unit
+		local a = A.c + dir * math.sqrt(A.r ^ 2 - (HALF + 1) ^ 2)
+		local b = B.c - dir * math.sqrt(B.r ^ 2 - (HALF + 1) ^ 2)
+		tunnel(a, b, HALF, "Tunnel")
+		addOpening(i, B.c, HALF + 1)
+		addOpening(i + 1, A.c, HALF + 1)
+		legs[i] = { a = a, b = b, dir = dir }
 	end
-	arrival("TunnelIn", T0 + pts[1] + Vector3.new(4, 0, 0), T0 + pts[2])
-	checkpoint("Root Tunnels", T0 + pts[1] + Vector3.new(8, 0, -4), tun)
-	-- The side pocket, past the Batlings' roost.
-	local pocket = T0 + Vector3.new(14, 0, -24)
-	part({ Name = "PocketFloor", Size = Vector3.new(12, 2, 14), CFrame = CFrame.new(pocket + Vector3.new(0, -1, 0)), Color = C.earth, Parent = tun })
-	part({ Name = "PocketRoof", Size = Vector3.new(14, 2, 16), CFrame = CFrame.new(pocket + Vector3.new(0, 9, 0)), Color = C.earth, Parent = tun })
-	part({ Name = "PocketWall", Size = Vector3.new(14, 10, 2), CFrame = CFrame.new(pocket + Vector3.new(0, 4, -7)), Color = C.bark, Parent = tun })
+	-- The side pocket off the third room, with capsule 7.
+	local R3 = rooms[3]
+	local pocketDir = Vector3.new(0, 0, -1)
+	local pa = R3.c + pocketDir * math.sqrt(R3.r ^ 2 - 7 ^ 2)
+	local pb = R3.c + pocketDir * (R3.r + 12)
+	tunnel(pa, pb, 6, "Pocket", true)
+	addOpening(3, R3.c + pocketDir * 10, 7)
+	local pocket = R3.c + pocketDir * (R3.r + 7)
 	capsule(7, pocket)
-	local glow = mesh("DD/Mushroom1/Cap", Vector3.new(2.5, 1, 2.5), CFrame.new(pocket + Vector3.new(4, 0.5, -4)), C.crystal, tun, "GlowCap")
+	local glow = mesh("DD/Mushroom1/Cap", Vector3.new(2.5, 1, 2.5), CFrame.new(pocket + Vector3.new(4, 0.5, -3)), C.crystal, tun, "GlowCap")
 	glow.Material = Enum.Material.Neon
 	light(glow, C.crystal, 10, 0.6)
-	-- The burrow out.
-	local endP = T0 + pts[#pts]
-	part({ Name = "Burrow", Size = Vector3.new(8, 8, 0.6), CFrame = CFrame.lookAt(endP + Vector3.new(6, 4, 0), endP + Vector3.new(12, 4, 0)), Color = rgb(220, 230, 210), Material = Enum.Material.Neon, Parent = tun })
-	doorPad(CFrame.lookAt(endP + Vector3.new(4, 4, 0), endP + Vector3.new(10, 4, 0)), Vector3.new(10, 8, 2), "TunnelOut", tun)
+	-- The round rooms: floor, ceiling and a ring of walls with the openings cut.
+	for i, rm in ipairs(rooms) do
+		local c = rm.c
+		part({ Name = "RoomFloor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, rm.r * 2 + 2, rm.r * 2 + 2), CFrame = CFrame.new(c - Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.earth, Parent = tun })
+		part({ Name = "RoomRoof", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, rm.r * 2 + 4, rm.r * 2 + 4), CFrame = CFrame.new(c + Vector3.new(0, HIGH + 1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.earth, Parent = tun })
+		local n = 20
+		local seg = 2 * (rm.r + 1) * math.tan(math.pi / n) + 0.4
+		for k = 0, n - 1 do
+			local a = (k + 0.5) / n * 2 * math.pi
+			local open = false
+			for _, o in ipairs(openings[i]) do
+				local da = math.abs((a - o.a + math.pi) % (2 * math.pi) - math.pi)
+				if da < math.asin(math.min(1, o.half / rm.r)) then
+					open = true
+				end
+			end
+			if not open then
+				local p = around(c, a, rm.r + 1, c.Y + HIGH / 2)
+				part({ Name = "Wall", Size = Vector3.new(seg, HIGH + 2, 2), CFrame = CFrame.lookAt(p, Vector3.new(c.X, p.Y, c.Z)), Color = C.bark, Parent = tun })
+			end
+		end
+		-- A few glowing mushrooms low on the walls, so each room has a little light.
+		for k = 1, 2 do
+			local a = k * 2.4 + i
+			local gp = around(c, a, rm.r - 1.5, c.Y + 0.5)
+			local cap = mesh("DD/Mushroom1/Cap", Vector3.new(2, 0.8, 2), CFrame.new(gp), C.crystal, tun, "GlowCap")
+			cap.Material = Enum.Material.Neon
+			cap.CanCollide = false
+			light(cap, C.crystal, 8, 0.4)
+		end
+	end
+	-- Goo puddles across the second and third tunnels, with flat stepping stones.
+	for _, li in ipairs({ 2, 3 }) do
+		local L = legs[li]
+		local mid = (L.a + L.b) / 2
+		local cf = CFrame.lookAt(mid, mid + L.dir)
+		gooPit(cf * CFrame.new(0, 0.1, 0), Vector3.new(HALF * 2, 0.4, 14), tun)
+		for k, off in ipairs({ { -3, -5 }, { 3, 0 }, { -3, 5 } }) do
+			local sp = (cf * CFrame.new(off[1], 0, off[2])).Position
+			part({ Name = "SteppingStone", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 5, 5), CFrame = CFrame.new(sp + Vector3.new(0, 0.5, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = if k == 2 then C.rock else C.rockTop, Parent = tun })
+		end
+	end
+	local R1 = rooms[1]
+	arrival("TunnelIn", R1.c + Vector3.new(4, 0, 0), rooms[2].c)
+	checkpoint("Root Tunnels", R1.c + Vector3.new(-6, 0, -6), tun)
+	-- The burrow out, on the far wall of the last room.
+	local R5 = rooms[#rooms]
+	local endP = R5.c + Vector3.new(R5.r - 1, 0, 0)
+	part({ Name = "Burrow", Size = Vector3.new(8, 8, 0.6), CFrame = CFrame.lookAt(endP + Vector3.new(0, 4, 0), endP + Vector3.new(6, 4, 0)), Color = rgb(220, 230, 210), Material = Enum.Material.Neon, CanCollide = false, Parent = tun })
+	doorPad(CFrame.lookAt(endP + Vector3.new(-2, 4, 0), endP + Vector3.new(4, 4, 0)), Vector3.new(10, 8, 2), "TunnelOut", tun)
 	-- The burrow's other end is in the Vault Clearing (M.vaultClearing).
 	local cf, size = tun:GetBoundingBox()
 	darkVolume(cf, size + Vector3.new(6, 6, 6), tun)
@@ -1612,11 +1683,12 @@ function M.challenges()
 		local toward = Vector3.new(from.X - p.X, 0, from.Z - p.Z).Unit
 		put(if i == 2 then "DD/Bush1" else "DD/Bush2", p + toward * 3, { parent = bushes, collide = false, scale = 1.1, name = "PeeperBush" })
 	end
-	-- The Batlings' roost in the Root Tunnels, on the stretch before the side pocket.
+	-- The Batlings in the Root Tunnels: the first tunnel, over the first goo
+	-- puddle, and the room with the side pocket.
 	local T0 = Vector3.new(2000, 400, 600)
-	marker("Batling1", CFrame.new(T0 + Vector3.new(-22, 4.5, 10)))
-	marker("Batling2", CFrame.new(T0 + Vector3.new(-2, 4.5, -3)))
-	marker("Batling3", CFrame.new(T0 + Vector3.new(14, 4.5, -10)))
+	marker("Batling1", CFrame.new(T0 + Vector3.new(-65, 4.5, 10)))
+	marker("Batling2", CFrame.new(T0 + Vector3.new(-15, 4.5, 5)))
+	marker("Batling3", CFrame.new(T0 + Vector3.new(10, 4.5, -10)))
 end
 
 ---------------------------------------------------------------------------
@@ -1828,21 +1900,17 @@ function M.sideChallenges()
 	end
 	task.wait()
 
-	-- 5. Echo Stones: five stones on the last stretch of the Root Tunnels. Step
-	-- on the hum stone, then on the stones in the order they light up.
+	-- 5. Echo Stones: five stones in a ring in the big round room of the Root
+	-- Tunnels. Step on the hum stone in the middle, then on the stones in the
+	-- order they light up.
 	do
 		local m = course("EchoStones")
-		local T0 = Vector3.new(2000, 400, 600)
-		local a, b = T0 + Vector3.new(60, 0, 15), T0 + Vector3.new(100, 0, -5)
-		local dir = (b - a).Unit
-		local side = Vector3.new(dir.Z, 0, -dir.X)
-		local hum = a + dir * 3
-		local hs = part({ Name = "Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = CFrame.new(hum + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = m })
+		local c = Vector3.new(2060, 400, 615)
+		local hs = part({ Name = "Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = CFrame.new(c + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = m })
 		light(hs, C.lamp, 10, 0.5)
 		for i = 1, 5 do
-			local t = 0.2 + (i - 1) * 0.16
-			local p = a:Lerp(b, t) + side * (if i % 2 == 0 then 3.8 else -3.8)
-			local s = part({ Name = "Stone" .. i, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 4.6, 4.6), CFrame = CFrame.new(p + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.altarDim, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, Parent = m })
+			local p = around(c, (i - 1) / 5 * 2 * math.pi + 0.3, 11, c.Y)
+			local s = part({ Name = "Stone" .. i, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 6, 6), CFrame = CFrame.new(p + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.altarDim, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, Parent = m })
 			light(s, C.crystal, 9, 0).Name = "Glow"
 		end
 	end

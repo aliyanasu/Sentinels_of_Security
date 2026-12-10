@@ -424,8 +424,9 @@ Secret interiors:
   the roots and climb fungus steps, a rope and a wall-bounce gap (between the trunk
   wall and a flat bark panel) up the inside, then step out at the top onto the
   Canopy's wooden deck.
-- **Root Tunnels** (through the vines): dark, you carry a little lantern; out through
-  a burrow inside the Vault Clearing.
+- **Root Tunnels** (through the vines): dark, you carry a little lantern. Five round
+  rooms joined by wide tunnels, two goo puddles with stepping stones, a side pocket
+  with capsule 7 and the Echo Stones room; out through a burrow inside the Vault Clearing.
 
 ### Where the capsules are
 
@@ -458,7 +459,7 @@ Step on a glowing gold pad to start; the clock starts when you step off.
 | Goo Hop | Stumps east from The Roots | Over 2 spinning logs and 3 lily pads that sink while you stand on them |
 | Canopy Ring | The leaf platforms round The Canopy's edge | Round all 10 platforms by rope bridge and back, in 45 s |
 | Shroom Spiral | An island east of the Mushroom Shelf | Bounce up 7 mushroom caps to the lookout |
-| Echo Stones | The last stretch of the Root Tunnels | Step on the hum stone, then on the stones in the order they light up; 3 rounds |
+| Echo Stones | The big round room in the Root Tunnels | Step on the hum stone in the middle, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over |
 | Breeze Race | Cliffside, first terrace | Beat the wind sprite to the top terrace (it takes 34 s) |
 | Pinecone Tumble | A slope south from the Mossy Crossing | Climb to the lookout while pinecones roll down |
 | Stargazer Nook | Hidden: up from the north side of the Canopy Ring | Branch steps hidden in the leaves climb to a bench and a telescope |

@@ -140,7 +140,7 @@ type Run = {
 	sprite: Model?,
 }
 
-type Echo = { round: number, seq: { number }, step: number, showing: boolean, lastStone: number, active: boolean }
+type Echo = { round: number, seq: { number }, step: number, showing: boolean, lastStone: number, active: boolean, leftHum: boolean, showId: number }
 
 type PState = { run: Run?, echo: Echo?, lastFail: number, lastNote: { [string]: number }, blockPad: BasePart? }
 local pstates: { [Player]: PState } = {}
@@ -366,9 +366,14 @@ local function hum(stone: BasePart, pitch: number)
 end
 
 local function showSequence(e: Echo, c: Course)
+	e.showId += 1
+	local id = e.showId
 	e.showing = true
 	task.wait(0.8)
 	for _, i in e.seq do
+		if not e.active or e.showId ~= id then
+			return -- the game was left or restarted
+		end
 		local st = c.stones[i]
 		lightStone(st, true)
 		hum(st, 0.7 + i * 0.12)
@@ -376,7 +381,9 @@ local function showSequence(e: Echo, c: Course)
 		lightStone(st, false)
 		task.wait(0.2)
 	end
-	e.showing = false
+	if e.showId == id then
+		e.showing = false
+	end
 end
 
 local function newRound(player: Player, e: Echo, c: Course)
@@ -391,6 +398,7 @@ local function newRound(player: Player, e: Echo, c: Course)
 	end
 	e.step = 1
 	e.lastStone = 0
+	e.leftHum = false
 	send(player, "note", { text = `Echo Stones, round {e.round} of {#ROUNDS}: watch the stones...` })
 	task.spawn(showSequence, e, c)
 end
@@ -403,15 +411,29 @@ local function checkEcho(player: Player, s: PState, pos: Vector3)
 	local e = s.echo
 	if not e or not e.active then
 		if onPad(c.start, pos) and os.clock() - s.lastFail > 2 then
-			e = { round = 1, seq = {}, step = 1, showing = false, lastStone = 0, active = true }
+			e = { round = 1, seq = {}, step = 1, showing = false, lastStone = 0, active = true, leftHum = false, showId = 0 }
 			s.echo = e
 			newRound(player, e :: Echo, c)
 		end
 		return
 	end
+	-- Walking out of the room ends the game quietly.
+	if (pos - c.start.Position).Magnitude > 26 then
+		e.active = false
+		return
+	end
 	if e.showing then
 		return
 	end
+	-- Step off the hum stone and back on: start again from round 1.
+	if onPad(c.start, pos) then
+		if e.leftHum then
+			e.round = 1
+			newRound(player, e, c)
+		end
+		return
+	end
+	e.leftHum = true
 	local on = 0
 	for i, st in c.stones do
 		if onPad(st, pos, 0.3) then
