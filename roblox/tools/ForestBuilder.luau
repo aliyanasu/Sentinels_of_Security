@@ -668,7 +668,13 @@ end
 
 -- Small plants and props scattered on a surface around `center` (top height `top`).
 local DECOR = { "DD/Fern1", "DD/Fern2", "DD/Grass1", "DD/Grass2", "DD/Grass3", "Inno/Grass", "Inno/Mushrooms", "DD/Daisy2", "DD/PurpleFlower1", "Inno/Flowers", "Inno/Foliage" }
+-- Kept tidy for hand modelling later: no small plants are scattered.
+local TIDY = true
+
 local function dress(center, radius, top, n, parent, list)
+	if TIDY then
+		return
+	end
 	list = list or DECOR
 	local rp = RaycastParams.new()
 	rp.FilterType = Enum.RaycastFilterType.Include
@@ -1688,12 +1694,6 @@ function M.edge()
 	for _, s in ipairs(spots) do
 		giantTree(s[1], s[2], rng:NextNumber(8, 14), rng:NextNumber(60, 100), rng:NextNumber(30, 50), f, { leaf = C.sage, canopySolid = false })
 	end
-	-- Lily pads and reeds on the goo.
-	for _ = 1, 40 do
-		local a = rng:NextNumber(0, 2 * math.pi)
-		local r = rng:NextNumber(60, 280)
-		put("Inno/Lilypads", Vector3.new(math.cos(a) * r, GOO_TOP + 0.05, math.sin(a) * r), { parent = f, collide = false, scale = rng:NextNumber(2, 4), tint = { ["Lilypad 1"] = C.moss, ["Lilypad 2"] = C.sage, ["Lilypad 3"] = C.deep } })
-	end
 end
 
 ---------------------------------------------------------------------------
@@ -2215,11 +2215,117 @@ end
 -- Lighting: calm, hushed and cosy, a little muted
 ---------------------------------------------------------------------------
 
+-- The edge of the world: hills step up all round the forest, a cliff wall
+-- rises behind Cliffside, tall trunks stand on the hills, and their canopies
+-- (with a few tall trees inside the forest) close overhead, leaving only small
+-- patches of sky. It starts just outside whatever is already built, so it
+-- never covers a ledge or a challenge.
+function M.enclose()
+	setup(false)
+	local f = area("Enclosure")
+	-- How far out the forest reaches in each direction (24 sectors of 15°).
+	local skip = { ["Forest Edge"] = true, ["Deep Forest"] = true, Goo = true, Ambience = true, ["Secret Interiors"] = true, Markers = true, Enclosure = true }
+	local reach = {}
+	for k = 0, 23 do
+		reach[k] = 250
+	end
+	for _, a in ipairs(root:GetChildren()) do
+		if not skip[a.Name] then
+			for _, p in ipairs(a:GetDescendants()) do
+				if p:IsA("BasePart") and p.CanCollide then
+					local flat = Vector2.new(p.Position.X, p.Position.Z)
+					local r = flat.Magnitude + math.max(p.Size.X, p.Size.Z) / 2
+					if r < 700 then
+						local k = math.floor((math.deg(math.atan2(p.Position.Z, p.Position.X)) + 180) / 15) % 24
+						reach[k] = math.max(reach[k], r)
+					end
+				end
+			end
+		end
+	end
+	local function reachAt(ang)
+		local k = math.floor((math.deg(ang) + 180) / 15) % 24
+		return math.max(reach[k], reach[(k + 1) % 24], reach[(k + 23) % 24]) + 30
+	end
+	-- Cliffside's side (west to south-west) gets a sheer rock wall; the rest
+	-- gets stepped grassy hills.
+	local function isCliff(ang)
+		local d = math.deg(ang)
+		return d < -112 or d > 172
+	end
+	local STEP = math.rad(8)
+	local n = 0
+	for ang = -math.pi, math.pi - 0.001, STEP do
+		local a = ang + rng:NextNumber(-0.03, 0.03)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local r0 = reachAt(a)
+		if isCliff(a) then
+			for row = 0, 1 do
+				local w = rng:NextNumber(34, 46)
+				local top = rng:NextNumber(95, 130) + row * 35
+				local p = dir * (r0 + 20 + row * 34)
+				local h = top + 6
+				mesh("Maps/Stone Map/wall/Map Border/ROCK", Vector3.new(w, h, w), CFrame.new(p.X, top - h / 2, p.Z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), C.rock, f, "CliffRock")
+				mesh("Maps/Stone Map/wall/Map Border/FLOOR", Vector3.new(w * 1.1, 6, w * 1.1), CFrame.new(p.X, top - 1, p.Z) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0), C.rockTop, f, "CliffTop")
+			end
+		else
+			for tier = 0, 3 do
+				local w = rng:NextNumber(100, 120)
+				local top = 26 + tier * 26 + rng:NextNumber(-4, 4)
+				local p = dir * (r0 + 40 + tier * 42)
+				island(p.X, p.Z, top, w, f, if tier % 2 == 0 then C.moss else C.deep)
+			end
+		end
+		-- A wall of tall trunks on top, their canopies reaching in overhead.
+		if n % 2 == 0 then
+			local p = dir * (r0 + 75)
+			giantTree(p.X, p.Z, rng:NextNumber(18, 28), rng:NextNumber(215, 245), rng:NextNumber(190, 230), f, { leaf = if n % 4 == 0 then C.deep else C.moss, canopySolid = false })
+		end
+		n += 1
+		if n % 4 == 0 then
+			task.wait()
+		end
+	end
+	-- A few tall trees inside the forest whose crowns close the canopy, each
+	-- only where its trunk blocks nothing.
+	local check = OverlapParams.new()
+	check.FilterType = Enum.RaycastFilterType.Exclude
+	check.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience"), markersF, f }
+	check.RespectCanCollide = true
+	local placed, spots = 0, {}
+	for gx = -250, 250, 20 do
+		for gz = -250, 250, 20 do
+			local x, z = gx + rng:NextNumber(-6, 6), gz + rng:NextNumber(-6, 6)
+			local free = math.sqrt(x * x + z * z) < 260
+			for _, q in ipairs(spots) do
+				if free and (q - Vector2.new(x, z)).Magnitude < 60 then
+					free = false
+				end
+			end
+			if free then
+				local trunkW = rng:NextNumber(9, 13)
+				local col = workspace:GetPartBoundsInBox(CFrame.new(x, 120, z), Vector3.new(trunkW + 14, 236, trunkW + 14), check)
+				if #col == 0 then
+					-- Crowns high enough (242+) that the Canopy deck, the Stargazer
+					-- Nook and the top of the Breeze Lift still see the sky.
+					giantTree(x, z, trunkW, rng:NextNumber(242, 262), rng:NextNumber(150, 190), f, { leaf = if placed % 2 == 0 then C.deep else C.sage, canopySolid = false, name = "TallTree" })
+					table.insert(spots, Vector2.new(x, z))
+					placed += 1
+					if placed % 5 == 0 then
+						task.wait()
+					end
+				end
+			end
+		end
+	end
+	return placed
+end
+
 function M.lighting()
 	Lighting.ClockTime = 16.8
 	Lighting.Brightness = 1.7
-	Lighting.Ambient = rgb(112, 108, 128)
-	Lighting.OutdoorAmbient = rgb(150, 146, 168)
+	Lighting.Ambient = rgb(118, 110, 124)
+	Lighting.OutdoorAmbient = rgb(166, 156, 170)
 	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.1
 	Lighting.GlobalShadows = true
@@ -2238,14 +2344,14 @@ function M.lighting()
 	bloom.Threshold = 1.4
 	bloom.Parent = Lighting
 	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect") or Instance.new("SunRaysEffect")
-	rays.Intensity = 0.04
+	rays.Intensity = 0.09 -- light shafts through the gaps in the canopy
 	rays.Spread = 0.6
 	rays.Parent = Lighting
 	local cc = Lighting:FindFirstChild("SoSForestMood") or Instance.new("ColorCorrectionEffect")
 	cc.Name = "SoSForestMood"
 	cc.Saturation = -0.2
 	cc.Contrast = -0.05
-	cc.TintColor = rgb(250, 246, 255)
+	cc.TintColor = rgb(255, 248, 240)
 	cc.Parent = Lighting
 	-- Dust motes and fireflies drifting through the middle of the forest.
 	setup(false)
@@ -2300,6 +2406,7 @@ function M.build()
 	M.links()
 	task.wait()
 	M.forestFill()
+	M.enclose()
 	M.lighting()
 	local base = workspace:FindFirstChild("Baseplate")
 	if base then

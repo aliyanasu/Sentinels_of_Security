@@ -439,6 +439,20 @@ trees, rocks and plants along it. The goo only fills the hollows between.
 Giant trunks fill the gaps between the banks (**Deep Forest**, `.forestFill()`, placed
 only where they block nothing), so you can't see across the forest. There are no signposts.
 
+**Enclosed (Stage 3).** The forest feels like a pocket of a much bigger jungle
+(**Enclosure**, `.enclose()`): grassy hills step up all round the edge, a sheer rock
+wall rises behind Cliffside, a wall of tall trunks stands on top, and their crowns,
+with a dozen tall trees inside the forest, close the canopy overhead so only small
+patches of sky show (about two thirds of the sky is covered). It is built just outside
+whatever already exists, so it never covers a ledge or a challenge, and the Canopy deck,
+the Stargazer Nook and the top of the Breeze Lift still see open sky. The light is
+cozy and slightly muted, with soft light shafts through the gaps.
+
+**Tidy for hand modelling.** The small scattered plants (ferns, grass tufts, flowers,
+little mushrooms) and the lily pads are gone, and the builder no longer adds them
+(`TIDY = true` near the top of the builder). Landmarks, trees, rocks and everything
+you play with are kept, so you can model and dress areas by hand.
+
 Secret interiors:
 - **Inside the Cliff**: walk in through the door at the Cliff Hollow's foot. In the dark (you
   carry a little lantern) crystal ledges climb round the walls over a pool of goo, a
