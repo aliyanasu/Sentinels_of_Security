@@ -129,7 +129,8 @@ local note = Instance.new("TextLabel")
 note.Name = "Note"
 note.AnchorPoint = Vector2.new(0.5, 0)
 note.Position = UDim2.new(0.5, 0, 0, 120)
-note.Size = UDim2.fromOffset(420, 40)
+note.Size = UDim2.fromOffset(520, 48)
+note.TextWrapped = true
 note.BackgroundColor3 = Color3.fromRGB(40, 34, 44)
 note.BackgroundTransparency = 1
 note.Font = Enum.Font.GothamBold
@@ -197,6 +198,54 @@ task.spawn(function()
 	end
 end)
 
+-- Side challenge timer ------------------------------------------------------------
+
+local timer = Instance.new("TextLabel")
+timer.Name = "SideTimer"
+timer.AnchorPoint = Vector2.new(0.5, 0)
+timer.Position = UDim2.new(0.5, 0, 0, 64)
+timer.Size = UDim2.fromOffset(300, 44)
+timer.BackgroundColor3 = Color3.fromRGB(40, 34, 44)
+timer.BackgroundTransparency = 0.3
+timer.Font = Enum.Font.GothamBold
+timer.TextSize = 22
+timer.TextColor3 = Color3.fromRGB(255, 226, 180)
+timer.Visible = false
+timer.Parent = gui
+Instance.new("UICorner", timer).CornerRadius = UDim.new(0, 12)
+
+local timerRun = 0
+local function showTimer(name: string, limit: number?, gates: number?)
+	timerRun += 1
+	local id = timerRun
+	local t0 = os.clock()
+	local passed = 0
+	timer.Visible = true
+	task.spawn(function()
+		while id == timerRun do
+			local t = os.clock() - t0
+			local text = string.format("%s  %.1f s", name, t)
+			if limit then
+				text ..= string.format(" / %d", limit)
+			end
+			if gates and gates > 0 then
+				text ..= string.format("   %d/%d", passed, gates)
+			end
+			timer.Text = text
+			task.wait(0.05)
+		end
+	end)
+	return function(n: number)
+		passed = n
+	end
+end
+local setPassed: ((number) -> ())? = nil
+
+local function hideTimer()
+	timerRun += 1
+	timer.Visible = false
+end
+
 -- Events --------------------------------------------------------------------------
 
 ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
@@ -205,6 +254,30 @@ ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
 		if payload < MAX then
 			pulse()
 			say(if payload == 1 then "Careful! One shield left." else "Ouch, Glitch Goo! A shield took the hit.")
+		end
+	elseif kind == "side" then
+		local action = payload.action
+		if action == "start" then
+			setPassed = showTimer(tostring(payload.name), payload.limit, payload.gates)
+		elseif action == "gate" then
+			if setPassed then
+				setPassed(payload.gate)
+			end
+		elseif action == "done" then
+			hideTimer()
+			local text = "Achievement: " .. tostring(payload.name) .. "!"
+			if payload.time then
+				text = if payload.newBest
+					then string.format("%s  New best: %.1f s!", tostring(payload.name), payload.time)
+					elseif payload.first then string.format("%s  Time: %.1f s", text, payload.time)
+					else string.format("%s  %.1f s (best %.1f s)", tostring(payload.name), payload.time, payload.best or payload.time)
+			elseif not payload.first then
+				text = tostring(payload.name) .. " done again!"
+			end
+			say(text)
+		elseif action == "fail" then
+			hideTimer()
+			say(tostring(payload.text))
 		end
 	elseif kind == "note" then
 		say(tostring(payload.text))

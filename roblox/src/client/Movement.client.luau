@@ -752,7 +752,7 @@ local function templateStep(h: Humanoid, r: BasePart)
 	local pos = r.Position
 	if grounded and t - lastSafeAt > 0.25 and not inLiquid(pos) and not inGoo(pos) then
 		local floor = floorPart(r)
-		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") then
+		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") and not CollectionService:HasTag(floor, "SoSSinker") then
 			lastSafe = r.CFrame
 			lastSafeAt = t
 		end
@@ -879,7 +879,7 @@ local function step(dt: number)
 	local pos = r.Position
 	if grounded and action == "ground" and t - lastSafeAt > 0.25 and not inLiquid(pos) then
 		local floor = floorPart(r)
-		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") then
+		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") and not CollectionService:HasTag(floor, "SoSSinker") then
 			lastSafe = r.CFrame
 			lastSafeAt = t
 		end

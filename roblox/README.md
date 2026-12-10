@@ -62,6 +62,8 @@ What each one does:
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
 - **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the Root Tunnels, the moving stone platforms, the little lantern in dark places, and draining the goo once the Vault is secured.
+- **ChallengeService** and **CapsuleGate**: the creatures and the capsules they guard: the Fuzzling trade (capsule 4), the Peeper's hide-and-seek (capsule 9) and the Batlings in the Root Tunnels, with their idle bobbing, hopping and speech bubbles.
+- **SideChallengeService**: the 8 optional side challenges (timers, hoops, the wind sprite, Echo Stones, spinning logs, sinking lily pads and rolling pinecones) and their achievements and best times.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -432,16 +434,34 @@ Secret interiors:
 | 1 | Ship Capsule | Landing Ledge | By the ship's leg, next to where you start |
 | 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
 | 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
-| 4 | Fuzzling Capsule | Mushroom Shelf | At the Fuzzling camp on the wide shelf, about halfway up |
+| 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Pick a Glowberry from the bush on The Canopy and bring it to them to trade |
 | 5 | Crystal Capsule | Inside the Rock | On the last ledge, just before the high door out |
 | 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up: double jump straight up from the step below it |
 | 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
 | 8 | Chimney Capsule | Cliffside | In the nook on top of the left chimney trunk: wall-bounce up between the two flat bark walls |
-| 9 | Peekaboo Capsule | Vault Clearing | Inside the hollow log |
+| 9 | Peekaboo Capsule | Vault Clearing | A shy Peeper has it. Find the Peeper three times as it hides around the glade, then it puts the capsule back in the hollow log |
 | 10 | Crown Capsule | The Canopy | On the lone crown branch beyond the Canopy's leaves: slow fall to it |
 
-Suggested re-hunt order: 1, 2, 9, 3, 4, 8, 6, 5, 7, 10. Stage 2 adds moving
-platforms, the Batlings, the Fuzzling trade and the Peeper.
+Suggested re-hunt order: 1, 2, 9, 3, 6, 10, 4, 8, 5, 7 (the Glowberry for
+capsule 4 grows on The Canopy). Little Batlings swoop through the Root Tunnels
+before capsule 7: bumping one knocks you back, it never hurts.
+
+### Side challenges
+
+Eight optional extras, one near each area. Each gives an achievement; the timed
+ones keep your best time (player attributes `Side_<id>` and `SideBest_<id>`).
+Step on a glowing gold pad to start; the clock starts when you step off.
+
+| Challenge | Where | What you do |
+|---|---|---|
+| Lantern Hoop Run | Lantern Walk, first deck | Through 6 glowing hoops over the two rope bridges to the third deck, in 22 s |
+| Goo Hop | Stumps east from The Roots | Over 2 spinning logs and 3 lily pads that sink while you stand on them |
+| Canopy Ring | The leaf platforms round The Canopy's edge | Round all 10 platforms by rope bridge and back, in 45 s |
+| Shroom Spiral | An island east of the Mushroom Shelf | Bounce up 7 mushroom caps to the lookout |
+| Echo Stones | The last stretch of the Root Tunnels | Step on the hum stone, then on the stones in the order they light up; 3 rounds |
+| Breeze Race | Cliffside, first terrace | Beat the wind sprite to the top terrace (it takes 34 s) |
+| Pinecone Tumble | A slope south from the Mossy Crossing | Climb to the lookout while pinecones roll down |
+| Stargazer Nook | Hidden: up from the north side of the Canopy Ring | Branch steps hidden in the leaves climb to a bench and a telescope |
 
 ### Passwords to try
 

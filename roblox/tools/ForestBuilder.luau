@@ -15,13 +15,18 @@
 	  Mushroom Shelf (north-east), Cliffside (north-west), The Canopy (the
 	  treetops, highest), and the Vault Clearing: a misty glade hidden on the
 	  east edge, behind a gate of dark trunks.
-	Three secret interiors sit far off the map and are reached through doors:
-	  Inside the Rock (Cliffside), Inside the Hollow Tree (the biggest trunk) and
-	  the Root Tunnels (behind the vines on The Roots).
+	Inside the Rock and Inside the Hollow Tree are built in place: walk in. The
+	Root Tunnels sit far off the map, through the vines on The Roots.
+	.challenges() places the Peeper's hiding spots and the Batlings' roost, and
+	.sideChallenges() builds the 8 side challenges.
 
 	Gameplay hangs on named, tagged pieces, not on the models:
-	  SoSPlanet.Markers: Spawn, Vault, Capsule1..10 and the door arrivals
-	    (RockIn, RockOut, HollowIn, HollowOut, TunnelIn, TunnelOut).
+	  SoSPlanet.Markers: Spawn, Vault, Capsule1..10, the Root Tunnels' door
+	    arrivals (TunnelIn, TunnelOut), PeeperSpot1..3 and Batling1..3.
+	  Tag SoSMover: stone platforms that glide (attributes Offset, Period).
+	  Tag SoSDark: boxes where you carry a lantern.
+	  Tags SoSSpinner, SoSSinker, SoSBouncy: spinning logs, sinking lily pads,
+	    bouncy mushroom caps.
 	  Tag SoSGoo: goo volumes (touching one uses an immunity charge).
 	  Tag SoSCheckpoint: checkpoint pads by the mossy altars (attribute Area).
 	  Tag SoSDoor: door pads (attribute Target = a marker name).
@@ -1615,6 +1620,283 @@ function M.challenges()
 end
 
 ---------------------------------------------------------------------------
+-- Side challenges: eight optional mini challenges, one near each area.
+-- SideChallengeService runs them. Each lives in its own model under
+-- "Side Challenges" with attribute Challenge, and named parts:
+--   Start, Finish   glowing pads (a timed run starts when you step off Start)
+--   Gate1..n        hoops or platforms to pass in order
+--   Way1..n         the Breeze Race sprite's path
+--   Stone1..5       the Echo Stones
+--   ConeSpawn       where the pinecones start rolling
+-- Tags: SoSSpinner (a log that spins on its long axis), SoSSinker (a lily pad
+-- that sinks into the goo while you stand on it), SoSBouncy (mushroom caps).
+---------------------------------------------------------------------------
+
+local function pad(name, pos, size, color, parent)
+	local p = part({ Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.4, size, size), CFrame = CFrame.new(pos + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = color, Material = Enum.Material.Neon, Transparency = 0.25, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = parent })
+	light(p, color, 12, 0.6)
+	return p
+end
+
+local function hoop(name, cf, radius, parent)
+	local m = folder(name .. "Hoop", parent)
+	local n = 14
+	for k = 0, n - 1 do
+		local a = k / n * 2 * math.pi
+		local seg = 2 * radius * math.sin(math.pi / n) + 0.2
+		part({ Name = "Ring", Size = Vector3.new(0.5, 0.5, seg), CFrame = cf * CFrame.Angles(0, 0, a) * CFrame.new(radius, 0, 0) * CFrame.Angles(math.rad(90), 0, 0), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = m })
+	end
+	part({ Name = name, Size = Vector3.new(1, 1, 1), CFrame = cf, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = parent })
+	return m
+end
+
+-- Stepping stumps from `from` toward `to` until they reach ground that is
+-- already there (so every course joins the forest).
+local function linkStumps(from, to, top, parent)
+	local d = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
+	local dir = d.Unit
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience") }
+	for i = 1, math.floor(d.Magnitude / 11) do
+		local p = from + dir * (i * 11)
+		local hit = workspace:Raycast(Vector3.new(p.X, top + 30, p.Z), Vector3.new(0, -60, 0), params)
+		if hit and hit.Position.Y > GOO_TOP + 2 then
+			return
+		end
+		stump(p.X, p.Z, top, 8, parent)
+	end
+end
+
+function M.sideChallenges()
+	setup(false)
+	local f = area("Side Challenges")
+	local function course(id)
+		local m = folder(id, f)
+		m:SetAttribute("Challenge", id)
+		return m
+	end
+
+	-- 1. Lantern Hoop Run: hoops over the two rope bridges of the Lantern Walk,
+	-- from the first deck to the third.
+	do
+		local m = course("LanternHoopRun")
+		local T = { { x = -112, z = 150, top = 22 }, { x = -168, z = 86, top = 28 }, { x = -118, z = 16, top = 32 } }
+		local function at(t)
+			return Vector3.new(t.x, t.top, t.z)
+		end
+		local function edge(a, b)
+			local d = Vector3.new(b.x - a.x, 0, b.z - a.z).Unit
+			return at(a) + d * 16
+		end
+		local g = 0
+		for i = 1, 2 do
+			local a, b = edge(T[i], T[i + 1]), edge(T[i + 1], T[i])
+			for _, t in ipairs({ 0.25, 0.5, 0.75 }) do
+				g += 1
+				local p = a:Lerp(b, t) - Vector3.new(0, math.sin(t * math.pi) * math.min(3, (b - a).Magnitude / 30), 0) + Vector3.new(0, 3.6, 0)
+				hoop("Gate" .. g, CFrame.lookAt(p, p + (b - a)), 4.6, m)
+			end
+		end
+		local s = at(T[1]) + Vector3.new(T[2].x - T[1].x, 0, T[2].z - T[1].z).Unit * 11
+		pad("Start", s, 7, C.lamp, m)
+		local e = at(T[3]) + Vector3.new(T[2].x - T[3].x, 0, T[2].z - T[3].z).Unit * 11
+		pad("Finish", e, 7, C.spring, m)
+	end
+	task.wait()
+
+	-- 2. Goo Hop: past The Roots, spinning logs and sinking lily pads over the goo.
+	do
+		local m = course("GooHop")
+		local z, top = 160, 8
+		island(205, z, top, 22, m, C.moss)
+		linkStumps(Vector3.new(205, top, z), Vector3.new(166, top, 130), top, m)
+		pad("Start", Vector3.new(207, top, z), 6, C.lamp, m)
+		local function log(x)
+			local cf = CFrame.new(x, top - 2.5, z)
+			local l = part({ Name = "SpinLog", Shape = Enum.PartType.Cylinder, Size = Vector3.new(18, 5, 5), CFrame = cf, Color = C.trunk, Material = Enum.Material.Wood, Parent = m })
+			l:SetAttribute("Speed", 1.3)
+			CollectionService:AddTag(l, "SoSSpinner")
+		end
+		log(227)
+		for i, x in ipairs({ 242, 251, 260 }) do
+			local p = part({ Name = "LilyPad", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 7, 7), CFrame = CFrame.new(x, top - 0.9, z + (if i == 2 then 2 else -2)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.sage, Material = Enum.Material.Grass, Parent = m })
+			CollectionService:AddTag(p, "SoSSinker")
+		end
+		log(275)
+		island(297, z, top, 22, m, C.moss)
+		pad("Finish", Vector3.new(297, top, z), 7, C.spring, m)
+		put("Inno/Mushrooms", Vector3.new(302, top, z + 5), { parent = m, collide = false })
+	end
+	task.wait()
+
+	-- 3. Canopy Ring: the leaf platforms around The Canopy's edge, with more
+	-- between them, joined by rope bridges into a loop. Start and finish on
+	-- the first platform.
+	local hollowTop = HOLLOW.canopyTop
+	local hc = Vector3.new(HOLLOW.x, hollowTop, HOLLOW.z)
+	local ringR = 88
+	local ringPlats = {}
+	do
+		local m = course("CanopyRing")
+		for k = 1, 5 do
+			local a = k / 5 * 2 * math.pi + 1
+			table.insert(ringPlats, { a = a, top = hollowTop - 1.5 - k, old = true })
+			table.insert(ringPlats, { a = a + math.pi / 5, top = hollowTop - 2 - k, old = false })
+		end
+		-- The Mushroom Shelf's canopy bridge crosses the ring: put a platform
+		-- right where it passes, so the two meet.
+		local mc = Vector3.new(MUSH.x, MUSH.canopyTop, MUSH.z)
+		local bridgeA = math.atan2(mc.Z - hc.Z, mc.X - hc.X)
+		for _, p in ipairs(ringPlats) do
+			local diff = math.abs(((p.a - bridgeA + math.pi) % (2 * math.pi)) - math.pi)
+			if not p.old and diff < 0.7 then
+				p.a = bridgeA
+				p.top = 129
+			end
+		end
+		for i, p in ipairs(ringPlats) do
+			p.pos = around(hc, p.a, ringR, p.top)
+			if not p.old then
+				mesh("ForestTiles/Tree/TreeLeaves", Vector3.new(15, 4, 15), CFrame.new(p.pos - Vector3.new(0, 2, 0)), C.sage, m, "RingLeaf")
+			end
+			if i > 1 then
+				hoop("Gate" .. (i - 1), CFrame.lookAt(p.pos + Vector3.new(0, 4.4, 0), p.pos + Vector3.new(0, 4.4, 0) + (p.pos - hc) * Vector3.new(1, 0, 1)) * CFrame.Angles(0, math.rad(90), 0), 4.4, m)
+			end
+		end
+		for i, p in ipairs(ringPlats) do
+			local q = ringPlats[i % #ringPlats + 1]
+			local d = Vector3.new(q.pos.X - p.pos.X, 0, q.pos.Z - p.pos.Z).Unit
+			bridge(p.pos + d * 6.5, q.pos - d * 6.5, 4, m, { name = "RingBridge", sag = 1.5 })
+		end
+		pad("Start", ringPlats[1].pos, 7, C.lamp, m)
+		pad("Finish", ringPlats[1].pos + Vector3.new(0, 0.05, 0), 3, C.spring, m)
+	end
+	task.wait()
+
+	-- 8. Stargazer Nook: up from the far side of the ring, branch pads hidden
+	-- in soft leaves climb to a secret perch with a bench and a telescope.
+	do
+		local m = course("StargazerNook")
+		local base = ringPlats[5]
+		local a = base.a
+		local y = base.top
+		for i, r in ipairs({ ringR + 10, ringR + 18, ringR + 26 }) do
+			local p = around(hc, a + i * 0.03, r, y + i * 6)
+			mesh("DD/Log/Log", Vector3.new(4, 1.6, 7), CFrame.lookAt(p - Vector3.new(0, 0.8, 0), around(hc, a, 0, p.Y - 0.8)), C.bark, m, "BranchStep")
+			mesh("ForestTiles/Tree/TreeLeaves", Vector3.new(16, 8, 16), CFrame.new(p + Vector3.new(0, 4, 0) + (p - hc) * Vector3.new(1, 0, 1) * 0.02), C.deep, m, "Hide").CanCollide = false
+		end
+		local n = around(hc, a + 0.12, ringR + 37, y + 24)
+		local nook = part({ Name = "NookFloor", Size = Vector3.new(12, 1.2, 12), CFrame = CFrame.lookAt(n - Vector3.new(0, 0.6, 0), around(hc, a, 300, n.Y - 0.6)), Color = C.plank, Parent = m })
+		part({ Name = "Bench", Size = Vector3.new(6, 1, 2), CFrame = nook.CFrame * CFrame.new(0, 1.6, 3), Color = C.plankDark, Parent = m })
+		part({ Name = "BenchBack", Size = Vector3.new(6, 2, 0.5), CFrame = nook.CFrame * CFrame.new(0, 2.6, 4), Color = C.plankDark, Parent = m })
+		part({ Name = "Telescope", Shape = Enum.PartType.Cylinder, Size = Vector3.new(4, 1, 1), CFrame = nook.CFrame * CFrame.new(0, 3.6, -3) * CFrame.Angles(0, math.rad(90), math.rad(35)), Color = C.navy, Material = Enum.Material.Metal, Parent = m })
+		part({ Name = "Tripod", Size = Vector3.new(0.4, 3, 0.4), CFrame = nook.CFrame * CFrame.new(0, 2, -3), Color = C.bark, Parent = m })
+		pad("Finish", n, 5, C.crystal, m)
+		hangingLantern(n + Vector3.new(4, 12, 0), n.Y + 5, m)
+	end
+	task.wait()
+
+	-- 4. Shroom Spiral: east of the Mushroom Shelf, bouncy caps spiral up a
+	-- tall stalk to a lookout over the forest.
+	do
+		local m = course("ShroomSpiral")
+		local c = Vector3.new(195, 10, -230)
+		island(c.X, c.Z, c.Y, 30, m, C.moss)
+		linkStumps(Vector3.new(c.X, c.Y, c.Z) + Vector3.new(MUSH.x - c.X, 0, MUSH.z - c.Z).Unit * 13, Vector3.new(MUSH.x, c.Y, MUSH.z), c.Y, m)
+		local topY = 124
+		mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(8, topY - c.Y + 2, 8), CFrame.new(c.X, (topY + c.Y) / 2 - 1, c.Z), C.cream, m, "Stalk")
+		local a = 0
+		local y = c.Y + 4
+		for k = 1, 7 do
+			local p = around(Vector3.new(c.X, 0, c.Z), a, 10.5, y)
+			local cap = mesh("DD/Mushroom1/Cap", Vector3.new(9, 3, 9), CFrame.new(p - Vector3.new(0, 1.5, 0)), if k % 2 == 0 then C.peach else C.lavender, m, "BounceCap")
+			CollectionService:AddTag(cap, "SoSBouncy")
+			a += 1.4
+			y += 16
+		end
+		local lp = around(Vector3.new(c.X, 0, c.Z), a, 12, topY)
+		local look = part({ Name = "Lookout", Size = Vector3.new(16, 1.4, 16), CFrame = CFrame.new(lp - Vector3.new(0, 0.7, 0)), Color = C.plank, Parent = m })
+		for sx = -1, 1, 2 do
+			for sz = -1, 1, 2 do
+				part({ Name = "Post", Size = Vector3.new(0.8, 4, 0.8), CFrame = look.CFrame * CFrame.new(sx * 7.5, 2.7, sz * 7.5), Color = C.plankDark, Parent = m })
+			end
+		end
+		pad("Start", Vector3.new(c.X, c.Y, c.Z) + Vector3.new(-9, 0, 4), 6, C.lamp, m)
+		pad("Finish", lp, 6, C.spring, m)
+		hangingLantern(lp + Vector3.new(0, 12, 0), topY + 5, m)
+	end
+	task.wait()
+
+	-- 5. Echo Stones: five stones on the last stretch of the Root Tunnels. Step
+	-- on the hum stone, then on the stones in the order they light up.
+	do
+		local m = course("EchoStones")
+		local T0 = Vector3.new(2000, 400, 600)
+		local a, b = T0 + Vector3.new(60, 0, 15), T0 + Vector3.new(100, 0, -5)
+		local dir = (b - a).Unit
+		local side = Vector3.new(dir.Z, 0, -dir.X)
+		local hum = a + dir * 3
+		local hs = part({ Name = "Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = CFrame.new(hum + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = m })
+		light(hs, C.lamp, 10, 0.5)
+		for i = 1, 5 do
+			local t = 0.2 + (i - 1) * 0.16
+			local p = a:Lerp(b, t) + side * (if i % 2 == 0 then 3.8 else -3.8)
+			local s = part({ Name = "Stone" .. i, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 4.6, 4.6), CFrame = CFrame.new(p + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.altarDim, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, Parent = m })
+			light(s, C.crystal, 9, 0).Name = "Glow"
+		end
+	end
+	task.wait()
+
+	-- 6. Breeze Race: race a little wind sprite from the first terrace of
+	-- Cliffside to the top one.
+	do
+		local m = course("BreezeRace")
+		local ter = {
+			{ x = -96, z = -78, top = 24 },
+			{ x = -126, z = -110, top = 24 },
+			{ x = -156, z = -84, top = 40 },
+			{ x = -170, z = -130, top = 56 },
+			{ x = -140, z = -168, top = 72 },
+			{ x = -188, z = -176, top = 88 },
+		}
+		pad("Start", Vector3.new(-104, 24, -86), 6, C.lamp, m)
+		for i = 2, #ter do
+			part({ Name = "Way" .. (i - 1), Size = Vector3.new(1, 1, 1), Position = Vector3.new(ter[i].x, ter[i].top + 6, ter[i].z), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		end
+		pad("Finish", Vector3.new(ter[6].x + 6, ter[6].top, ter[6].z + 4), 8, C.spring, m)
+	end
+	task.wait()
+
+	-- 7. Pinecone Tumble: a long mossy slope climbing south from the Mossy
+	-- Crossing to a lookout. Pinecones roll down it now and then.
+	do
+		local m = course("PineconeTumble")
+		local d = Vector3.new(math.cos(math.rad(105)), 0, math.sin(math.rad(105)))
+		local right = Vector3.new(-d.Z, 0, d.X)
+		local lo = d * 64 + Vector3.new(0, CLEARING_TOP, 0)
+		local hi = d * 150 + Vector3.new(0, 58, 0)
+		part({ Name = "Landing", Size = Vector3.new(18, 2, 10), CFrame = CFrame.lookAt(lo - d * 4 - Vector3.new(0, 1, 0), lo - Vector3.new(0, 1, 0)), Color = C.moss, Material = Enum.Material.Grass, Parent = m })
+		local mid = (lo + hi) / 2
+		local ramp = part({ Name = "Slope", Size = Vector3.new(16, 2, (hi - lo).Magnitude + 1), CFrame = CFrame.lookAt(mid, hi) * CFrame.new(0, -1, 0), Color = C.sage, Material = Enum.Material.Grass, Parent = m })
+		for s = -1, 1, 2 do
+			part({ Name = "Rail", Size = Vector3.new(1.4, 3, ramp.Size.Z), CFrame = ramp.CFrame * CFrame.new(s * 8.7, 1.5, 0), Color = C.bark, Material = Enum.Material.Wood, Parent = m })
+		end
+		for i = 1, 4 do
+			local p = lo:Lerp(hi, i / 5)
+			local h = p.Y - GOO_TOP + 2
+			mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(5, h, 5), CFrame.new(p.X, p.Y - 2 - h / 2, p.Z), C.bark, m, "Support")
+		end
+		local top = part({ Name = "Lookout", Size = Vector3.new(20, 2, 20), CFrame = CFrame.lookAt(hi + d * 10 - Vector3.new(0, 1, 0), hi + d * 20 - Vector3.new(0, 1, 0)), Color = C.moss, Material = Enum.Material.Grass, Parent = m })
+		island(top.Position.X, top.Position.Z, 58, 24, m, C.moss)
+		pad("Start", lo - d * 4, 6, C.lamp, m)
+		pad("Finish", hi + d * 12, 7, C.spring, m)
+		part({ Name = "ConeSpawn", Size = Vector3.new(1, 1, 1), Position = hi - d * 3 + Vector3.new(0, 4, 0), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+		put("Inno/Direction Poles", hi + d * 16 + right * 6, { parent = m, yaw = 105 })
+	end
+end
+
+---------------------------------------------------------------------------
 -- Lighting: calm, hushed and cosy, a little muted
 ---------------------------------------------------------------------------
 
@@ -1699,6 +1981,7 @@ function M.build()
 	M.edge()
 	M.interiors()
 	M.challenges()
+	M.sideChallenges()
 	M.lighting()
 	local base = workspace:FindFirstChild("Baseplate")
 	if base then
