@@ -21,21 +21,32 @@ PlanetInfo.ZONES = {
 	marsh = "Shroom Marsh",
 	cliffs = "Breezy Cliffs",
 	islet = "Sky Islet",
+	-- Stage 1's deep forest (tools/ForestBuilder.luau)
+	landing = "Landing Ledge",
+	roots = "The Roots",
+	lanternWalk = "Lantern Walk",
+	mushroom = "Mushroom Shelf",
+	cliffside = "Cliffside",
+	clearing = "Vault Clearing",
+	canopy = "The Canopy",
+	rock = "Inside the Rock",
+	hollow = "Inside the Hollow Tree",
+	tunnels = "Root Tunnels",
 }
 
 export type CapsuleInfo = { name: string, zone: string }
 
 PlanetInfo.CAPSULES = {
-	{ name = "Meadow Capsule", zone = "meadow" },
-	{ name = "Stepping Stone Capsule", zone = "pond" },
-	{ name = "Treetop Capsule", zone = "woods" },
-	{ name = "Fuzzling Capsule", zone = "woods" },
-	{ name = "Cave Capsule", zone = "cave" },
-	{ name = "Mushroom Capsule", zone = "marsh" },
-	{ name = "Waterfall Capsule", zone = "pond" },
-	{ name = "Cliff Capsule", zone = "cliffs" },
-	{ name = "Peekaboo Capsule", zone = "marsh" },
-	{ name = "Sky Islet Capsule", zone = "islet" },
+	{ name = "Ship Capsule", zone = "landing" },
+	{ name = "Spring Capsule", zone = "roots" },
+	{ name = "Lantern Capsule", zone = "lanternWalk" },
+	{ name = "Fuzzling Capsule", zone = "mushroom" },
+	{ name = "Crystal Capsule", zone = "rock" },
+	{ name = "Hollow Capsule", zone = "hollow" },
+	{ name = "Tunnel Capsule", zone = "tunnels" },
+	{ name = "Chimney Capsule", zone = "cliffside" },
+	{ name = "Peekaboo Capsule", zone = "clearing" },
+	{ name = "Crown Capsule", zone = "canopy" },
 } :: { CapsuleInfo }
 
 PlanetInfo.CAPSULES_TOTAL = #PlanetInfo.CAPSULES
@@ -51,8 +62,8 @@ end
 
 -- Device messages (design doc, "Phase 1 moments").
 PlanetInfo.MESSAGES = {
-	start = "Find the 10 glowing Data Capsules and bring them to the Vault on the hill.",
-	controls = "Space twice to double jump. Shift to roll, then Space to long jump. Shift in the air to dash.",
+	start = "Find the 10 glowing Data Capsules hidden in the forest and bring them to the Vault in the clearing. Stay out of the Glitch Goo!",
+	controls = "Space twice to double jump. Shift to dash. Hold Space while falling to slow fall. Jump at a wall to bounce off it.",
 	found = "Capsule found! %d / 10. Bring them to the Vault.",
 	slotted = "%d capsule%s slotted into the Vault. %d / 10 home.",
 	waiting = "The Vault hums softly. It is waiting for all 10 capsules.",

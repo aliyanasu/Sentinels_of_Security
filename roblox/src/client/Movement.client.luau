@@ -555,6 +555,58 @@ local function inLiquid(pos: Vector3): boolean
 	return false
 end
 
+-- Glitch Goo: parts tagged "SoSGoo" with a Top attribute. A dip is the root
+-- inside the part's footprint and lower than just above its surface.
+local function inGoo(pos: Vector3): boolean
+	local planet = workspace:FindFirstChild("SoSPlanet")
+	if planet and planet:GetAttribute("GooDrained") then
+		return false
+	end
+	for _, g in CollectionService:GetTagged("SoSGoo") do
+		if g:IsA("BasePart") then
+			local top = g:GetAttribute("Top")
+			if type(top) == "number" and pos.Y < top + 3.2 and pos.Y > top - 30 then
+				local q = g.CFrame:PointToObjectSpace(pos)
+				if math.abs(q.X) <= g.Size.X / 2 and math.abs(q.Z) <= g.Size.Z / 2 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- The forest's rules live on the server (ForestService): tell it about goo
+-- dips, and hear about doors and beams so a reset never sends you back through.
+local forestEvent: RemoteEvent? = nil
+task.spawn(function()
+	local remotes = ReplicatedStorage:WaitForChild("SoSRemotes")
+	local ev = remotes:WaitForChild("ForestEvent", 30)
+	if ev and ev:IsA("RemoteEvent") then
+		forestEvent = ev
+		ev.OnClientEvent:Connect(function(kind: string, payload: any)
+			if (kind == "arrive" or kind == "beam") and type(payload) == "table" and typeof(payload.cframe) == "CFrame" then
+				lastSafe = payload.cframe
+				lastSafeAt = now()
+				peakFallSpeed = 0
+			end
+		end)
+	end
+end)
+
+local lastGooAt = 0
+local function touchGoo()
+	local t = now()
+	if t - lastGooAt < 1 then
+		return
+	end
+	lastGooAt = t
+	resetToSafe()
+	if forestEvent then
+		forestEvent:FireServer("goo")
+	end
+end
+
 -- The upward speed an updraft wants at this point, or nil if not in one.
 local function updraftAt(pos: Vector3): number?
 	for _, u in CollectionService:GetTagged("SoSUpdraft") do
@@ -599,6 +651,58 @@ end
 ---------------------------------------------------------------------------
 
 local lastBounceAt = 0
+local lastWallBounceAt = -math.huge
+local lastTemplateJump = -math.huge
+
+-- Wall bounce (template movement): jump in the air next to a wall to kick
+-- off it, up and away. Works again and again, so two close walls make a chimney.
+local function wallNormal(h: Humanoid, r: BasePart): Vector3?
+	if character then
+		rayParams.FilterDescendantsInstances = { character }
+	end
+	local dirs = {}
+	if h.MoveDirection.Magnitude > 0.1 then
+		table.insert(dirs, Vector3.new(h.MoveDirection.X, 0, h.MoveDirection.Z).Unit)
+	end
+	local look = Vector3.new(r.CFrame.LookVector.X, 0, r.CFrame.LookVector.Z)
+	if look.Magnitude > 0.1 then
+		table.insert(dirs, look.Unit)
+	end
+	for _, d in dirs do
+		for _, y in { 0, 1.5 } do
+			local hit = workspace:Raycast(r.Position + Vector3.new(0, y, 0), d * T.WALL_BOUNCE_REACH, rayParams)
+			if hit and math.abs(hit.Normal.Y) < 0.35 and hit.Instance.CanCollide then
+				return Vector3.new(hit.Normal.X, 0, hit.Normal.Z).Unit
+			end
+		end
+	end
+	return nil
+end
+
+UserInputService.JumpRequest:Connect(function()
+	local h, r = humanoid, rootPart
+	if not useTemplate or not (h and r) or not screenAllowsMoving() or h.Health <= 0 then
+		return
+	end
+	local t = now()
+	local fresh = t - lastTemplateJump > 0.2
+	lastTemplateJump = t
+	if not fresh or not isAirborne(h) or t - lastWallBounceAt < 0.3 then
+		return
+	end
+	local n = wallNormal(h, r)
+	if not n then
+		return
+	end
+	lastWallBounceAt = t
+	-- After the template's own jump handling, so the kick wins.
+	task.defer(function()
+		h:ChangeState(Enum.HumanoidStateType.Jumping)
+		r.AssemblyLinearVelocity = n * T.WALL_BOUNCE_OUT + Vector3.new(0, T.WALL_BOUNCE_UP, 0)
+		r.CFrame = CFrame.lookAt(r.Position, r.Position + n)
+		puff(6)
+	end)
+end)
 
 -- With the template's movement: only the mission's world rules.
 local function templateStep(h: Humanoid, r: BasePart)
@@ -632,15 +736,22 @@ local function templateStep(h: Humanoid, r: BasePart)
 		r.AssemblyLinearVelocity = Vector3.new(v.X, lift, v.Z)
 	end
 	local pos = r.Position
-	if grounded and t - lastSafeAt > 0.25 and not inLiquid(pos) then
+	if grounded and t - lastSafeAt > 0.25 and not inLiquid(pos) and not inGoo(pos) then
 		local floor = floorPart(r)
 		if floor and floor.Anchored and not CollectionService:HasTag(floor, "SoSBouncy") then
 			lastSafe = r.CFrame
 			lastSafeAt = t
 		end
 	end
-	if pos.Y < resetHeight() or (grounded and inLiquid(pos)) then
+	if inGoo(pos) then
+		touchGoo()
+	elseif pos.Y < resetHeight() or (grounded and inLiquid(pos)) then
 		resetToSafe()
+	end
+	-- Slow fall: hold jump while falling to drift down gently.
+	if airborne and v.Y < -T.SLOW_FALL_SPEED and jumpHeld(h) and t - lastWallBounceAt > 0.25 then
+		local cur = r.AssemblyLinearVelocity
+		r.AssemblyLinearVelocity = Vector3.new(cur.X, -T.SLOW_FALL_SPEED, cur.Z)
 	end
 end
 

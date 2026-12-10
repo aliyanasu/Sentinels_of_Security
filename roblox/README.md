@@ -38,6 +38,8 @@ After that, each time you come back you only repeat steps 1, 2 and 4 (see [Every
 | `src/client/VaultUI.client.luau` | **LocalScript** named **VaultUI** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `src/client/Movement.client.luau` | **LocalScript** named **Movement** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `src/client/HuntHUD.client.luau` | **LocalScript** named **HuntHUD** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
+| `src/server/ForestService.server.luau` | **Script** named **ForestService** | ServerScriptService > Folder **SoSServer** |
+| `src/client/ForestHUD.client.luau` | **LocalScript** named **ForestHUD** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `default.project.json` | Rojo project file (only if you use Rojo) | not copied |
 | `tests/strength.spec.luau`, `tests/mission.spec.luau` | Tests for Strength and Mission, run outside Roblox | not copied |
 
@@ -59,6 +61,7 @@ What each one does:
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
+- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, lantern checkpoints, doors into the secret interiors, the little lantern in the dark tunnels, and draining the goo once the Vault is secured.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -307,6 +310,8 @@ The moves work like Roblox's Platformer template, with a springy, bouncy feel. Y
 | Roll: a fast burst along the ground | Shift | X | **Dash** button |
 | Long jump: low and very far | Shift, then Space while rolling | X, then A | Dash, then Jump |
 | Air dash: a straight burst in the air | Shift in the air | X in the air | Dash in the air |
+| Slow fall: drift down gently | Hold Space while falling | Hold A | Hold Jump |
+| Wall bounce: kick off a wall, up and away | Space in the air next to a wall | A | Jump |
 
 One double jump and one air dash per jump; landing gives them back, and so does an updraft. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens. **Pink-spotted bouncy mushrooms** throw you high into the air. **Goo** (the purple glowing liquid in the cave) and the pond water put you back where you last stood.
 
@@ -357,52 +362,70 @@ When you press Play, the scenery across the whole planet is made from your model
 
 For Creator Store models, pick ones from verified creators. Delete any **Script** or **LocalScript** inside them, because free models sometimes hide harmful scripts.
 
-### The low-poly world (built in Studio from your asset packs)
+### The low-poly world: a deep forest rising out of the Glitch Goo
 
-The Stage 1 world is now built in Edit mode from the low-poly packs you dropped
-into the place, so it is saved with the place and you can move anything by hand.
+Stage 1 is a compact, layered forest built in Edit mode from the low-poly packs
+you dropped into the place, so it is saved with the place and you can move
+anything by hand. Giant trunks, stumps and root islands rise out of a sea of
+dark purple **Glitch Goo**; rope bridges, mushroom shelves and stone terraces
+join seven areas around the Vault in the middle. Lighting is cozy and slightly
+muted: late-afternoon sun, grey-lavender fog, about 20% less colour, dust motes
+and falling leaves.
 
-- The packs live in **ServerStorage > SoSAssets > Packs** (the forest tiles, DD's
-  Low Poly Pack, Inno's Asset Pack, the desert/snow/stone/forest maps, the house,
-  barn, cabin, crates and lamp). Nothing in them was changed.
-- **ServerStorage > SoSTools > WorldBuilder** (a copy of `tools/WorldBuilder.luau`)
-  builds `workspace.SoSPlanet` from them. To rebuild everything, run this in the
-  command bar (View > Command Bar), in Edit mode:
+- The packs live in **ServerStorage > SoSAssets > Packs**. Nothing in them is changed.
+- **ServerStorage > SoSTools > ForestBuilder** (a copy of `tools/ForestBuilder.luau`)
+  builds `workspace.SoSPlanet`. To rebuild everything, run this in the command bar
+  (View > Command Bar), in Edit mode:
 
   ```lua
-  require(game.ServerStorage.SoSTools.WorldBuilder).build()
+  require(game.ServerStorage.SoSTools.ForestBuilder).build()
   ```
 
-  A single zone can be rebuilt too, for example `.marsh()` or `.cliffs()`.
-- `SoSPlanet.Markers` holds invisible parts named `Spawn`, `Vault` and
-  `Capsule1` to `Capsule10`. When you press Play, `Planet.build()` sees the
-  prebuilt `SoSPlanet` and uses those markers, so moving a marker moves that
-  capsule. If there is no `SoSPlanet`, the old code-built planet is used.
-- Art direction: faceted, flat-shaded low poly with nothing perfectly round;
-  grass-topped plateau chunks over warm brown rock; one signature look per zone
-  (farm for the Landing Meadow, deep pines for Whisper Woods, teal water for the
-  Glowpond, slate pillars and ice crystals for Echo Cave, giant mushrooms and
-  candy trees for Shroom Marsh, sand-topped desert pillars for Breezy Cliffs, and
-  snow pillars for the Sky Islet); dirt paths join every zone to the Vault.
+  One area can be rebuilt on its own too, for example `.landing()`, `.roots()`,
+  `.lanternWalk()`, `.mushroomShelf()`, `.cliffside()`, `.hollowTree()` (also The
+  Canopy), `.clearing()`, `.interiors()`, `.edge()` or `.lighting()`.
+- `SoSPlanet.Markers` holds invisible parts: `Spawn`, `Vault`, `Capsule1` to
+  `Capsule10`, and the door arrivals (`RockIn`, `RockOut`, `HollowIn`, `HollowOut`,
+  `TunnelIn`, `TunnelOut`). Moving a marker moves that capsule or arrival.
+- Gameplay hangs on tags, not models (**ForestService** runs them):
+  - `SoSGoo` (attribute `Top`): touching goo uses one of your **3 shields** (top-left)
+    and puts you back where you last stood. With no shields left you are beamed to
+    the nearest lantern you have lit; you keep every capsule and the shields refill.
+    The goo stays full until the Vault is secured, then it drains.
+  - `SoSCheckpoint` (attribute `Area`): lantern checkpoints. Walk past one to light it.
+  - `SoSDoor` (attribute `Target`): walk in to fade through to the marker.
+
+| Area | Where | What it is |
+|---|---|---|
+| Landing Ledge | south | Your ship, the start. Stumps lead north to the Vault |
+| The Roots | south-east, lowest | Easy hops between root islands, the clean spring, vines over the Root Tunnels |
+| Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
+| Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
+| Cliffside | north-west | Stone terraces stepping up, the boulder door, the chimney |
+| Vault Clearing | centre | The Vault, standing stones, the hollow log |
+| The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
+
+Secret interiors (through doors): **Inside the Rock** (crystal ledges over goo),
+**Inside the Hollow Tree** (fungus steps spiralling up, out onto The Canopy) and the
+dark **Root Tunnels** (you carry a little lantern; out through a burrow by the Vault).
 
 ### Where the capsules are
 
-You don't need this to play (the light columns show the way), but it helps when testing. Run up Vault Hill and look around: every zone's landmark is visible from the top.
-
-| # | Capsule | Where | How to reach it in Stage 1 |
+| # | Capsule | Where | How to reach it |
 |---|---|---|---|
-| 1 | Meadow Capsule | Landing Meadow | In the flowers, a few steps from where you start |
-| 2 | Stepping Stone Capsule | Glowpond | Hop across small lily pads and stones to the tiny island. One gap is much wider: double jump, or double jump then air dash |
-| 3 | Treetop Capsule | Whisper Woods | Climb the spiral of small branches around the Great Tree. Most steps are a jump; every fourth one is higher and needs a double jump |
-| 4 | Fuzzling Capsule | Whisper Woods | At the Fuzzling camp, inside a ring of stacked logs: jump over the logs |
-| 5 | Cave Capsule | Echo Cave | At the end of the dark tunnel. The floor is glowing goo: hop along the stepping rocks |
-| 6 | Mushroom Capsule | Shroom Marsh | Hop up the staircase of giant mushrooms to the high rock. Two steps are tall and need a double jump |
-| 7 | Waterfall Capsule | Glowpond | Hidden behind the waterfall on the far side of the pond. Follow the sparkles round the shore |
-| 8 | Cliff Capsule | Breezy Cliffs | On a wide ledge halfway up the spiral of small ledges. Two long gaps need a double jump and an air dash |
-| 9 | Peekaboo Capsule | Shroom Marsh | On top of the biggest pink mushroom. It is too tall to jump: find the bouncy mushroom next to it |
-| 10 | Sky Islet Capsule | Sky Islet | At the top of the cliffs, step into the wind column (the updraft) and float up, then hop across three floating stones to the islet |
+| 1 | Ship Capsule | Landing Ledge | By the ship's leg, next to where you start |
+| 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
+| 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
+| 4 | Fuzzling Capsule | Mushroom Shelf | At the Fuzzling camp on the wide shelf, about halfway up |
+| 5 | Crystal Capsule | Inside the Rock | At the far end, up the zigzag of crystal ledges over the goo |
+| 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up the fungus steps |
+| 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
+| 8 | Chimney Capsule | Cliffside | In the nook on top of the chimney: wall-bounce up between the two trunks |
+| 9 | Peekaboo Capsule | Vault Clearing | Inside the hollow log |
+| 10 | Crown Capsule | The Canopy | On the lone crown branch off the Hollow Tree's canopy: slow fall to it |
 
-I checked outside Studio that every capsule can be reached with these moves. Stage 2 adds the story parts of each challenge (Fuzzlings who want a Glowberry, Batlings in the cave, wind and crumbling rocks on the cliffs, the Peeper, spinning logs) plus checkpoints and the side challenges.
+Suggested re-hunt order: 1, 2, 9, 3, 4, 8, 6, 5, 7, 10. Stage 2 adds moving
+platforms, the Batlings, the Fuzzling trade and the Peeper.
 
 ### Passwords to try
 

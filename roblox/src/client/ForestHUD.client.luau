@@ -1,0 +1,198 @@
+--!strict
+--[[
+	ForestHUD (LocalScript, StarterPlayerScripts > SoSClient > ForestHUD)
+
+	The forest's screen bits:
+	  - 3 shields in the top-left: the immunity charges against the Glitch Goo
+	  - a soft fade to black when walking through a door or being beamed back
+	  - a short note when a lantern checkpoint is lit
+	  - a little lantern on the Sentinel in the dark Root Tunnels
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("SoSShared")
+local Tuning = require(Shared:WaitForChild("Tuning"))
+local remotes = ReplicatedStorage:WaitForChild("SoSRemotes")
+local ForestEvent = remotes:WaitForChild("ForestEvent") :: RemoteEvent
+
+local player = Players.LocalPlayer
+local MAX = Tuning.GOO_CHARGES or 3
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "SoSForestHUD"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 5
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- Shields --------------------------------------------------------------------
+
+local bar = Instance.new("Frame")
+bar.Name = "Shields"
+bar.BackgroundTransparency = 1
+bar.Position = UDim2.fromOffset(20, 64)
+bar.Size = UDim2.fromOffset(MAX * 44, 52)
+bar.Parent = gui
+local layout = Instance.new("UIListLayout")
+layout.FillDirection = Enum.FillDirection.Horizontal
+layout.Padding = UDim.new(0, 6)
+layout.Parent = bar
+
+local shields: { Frame } = {}
+for i = 1, MAX do
+	local s = Instance.new("Frame")
+	s.Name = "Shield" .. i
+	s.Size = UDim2.fromOffset(38, 44)
+	s.BackgroundColor3 = Color3.fromRGB(170, 220, 226)
+	s.BorderSizePixel = 0
+	s.LayoutOrder = i
+	s.Parent = bar
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0.5, 0)
+	corner.Parent = s
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(52, 62, 96)
+	stroke.Thickness = 2.5
+	stroke.Parent = s
+	-- A point at the bottom makes it read as a shield.
+	local tip = Instance.new("Frame")
+	tip.AnchorPoint = Vector2.new(0.5, 0.5)
+	tip.Position = UDim2.new(0.5, 0, 1, -8)
+	tip.Size = UDim2.fromOffset(20, 20)
+	tip.Rotation = 45
+	tip.BackgroundColor3 = s.BackgroundColor3
+	tip.BorderSizePixel = 0
+	tip.ZIndex = 0
+	tip.Parent = s
+	local mark = Instance.new("TextLabel")
+	mark.BackgroundTransparency = 1
+	mark.Size = UDim2.fromScale(1, 0.85)
+	mark.Font = Enum.Font.GothamBlack
+	mark.Text = "+"
+	mark.TextScaled = true
+	mark.TextColor3 = Color3.fromRGB(52, 62, 96)
+	mark.ZIndex = 2
+	mark.Parent = s
+	table.insert(shields, s)
+end
+
+local function showCharges(n: number)
+	for i, s in shields do
+		local full = i <= n
+		local target = if full then 0 else 0.75
+		TweenService:Create(s, TweenInfo.new(0.25), { BackgroundTransparency = target }):Play()
+		local tip = s:FindFirstChildOfClass("Frame")
+		if tip then
+			TweenService:Create(tip, TweenInfo.new(0.25), { BackgroundTransparency = target }):Play()
+		end
+		local mark = s:FindFirstChildOfClass("TextLabel")
+		if mark then
+			mark.TextTransparency = if full then 0 else 0.7
+		end
+	end
+end
+
+local function pulse()
+	local b = bar.Position
+	bar.Position = b + UDim2.fromOffset(6, 0)
+	TweenService:Create(bar, TweenInfo.new(0.35, Enum.EasingStyle.Elastic), { Position = b }):Play()
+end
+
+showCharges((player:GetAttribute("Charges") :: number?) or MAX)
+player:GetAttributeChangedSignal("Charges"):Connect(function()
+	showCharges((player:GetAttribute("Charges") :: number?) or MAX)
+end)
+
+-- Fade -------------------------------------------------------------------------
+
+local fade = Instance.new("Frame")
+fade.Name = "Fade"
+fade.Size = UDim2.fromScale(1, 1)
+fade.BackgroundColor3 = Color3.fromRGB(24, 20, 30)
+fade.BackgroundTransparency = 1
+fade.BorderSizePixel = 0
+fade.ZIndex = 50
+fade.Parent = gui
+
+local function fadeTo(t: number, time: number)
+	TweenService:Create(fade, TweenInfo.new(time), { BackgroundTransparency = t }):Play()
+end
+
+-- Note -------------------------------------------------------------------------
+
+local note = Instance.new("TextLabel")
+note.Name = "Note"
+note.AnchorPoint = Vector2.new(0.5, 0)
+note.Position = UDim2.new(0.5, 0, 0, 120)
+note.Size = UDim2.fromOffset(420, 40)
+note.BackgroundColor3 = Color3.fromRGB(40, 34, 44)
+note.BackgroundTransparency = 1
+note.Font = Enum.Font.GothamBold
+note.TextSize = 20
+note.TextColor3 = Color3.fromRGB(255, 226, 180)
+note.TextTransparency = 1
+note.Text = ""
+note.Parent = gui
+Instance.new("UICorner", note).CornerRadius = UDim.new(0, 12)
+
+local noteId = 0
+local function say(text: string)
+	noteId += 1
+	local id = noteId
+	note.Text = text
+	TweenService:Create(note, TweenInfo.new(0.25), { TextTransparency = 0, BackgroundTransparency = 0.35 }):Play()
+	task.delay(2.6, function()
+		if id == noteId then
+			TweenService:Create(note, TweenInfo.new(0.5), { TextTransparency = 1, BackgroundTransparency = 1 }):Play()
+		end
+	end)
+end
+
+-- Lantern in the dark -----------------------------------------------------------
+
+local function setLantern(on: boolean)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if not root then
+		return
+	end
+	local l = root:FindFirstChild("SoSLantern")
+	if on and not l then
+		local pl = Instance.new("PointLight")
+		pl.Name = "SoSLantern"
+		pl.Color = Color3.fromRGB(255, 206, 150)
+		pl.Range = 24
+		pl.Brightness = 1.4
+		pl.Shadows = true
+		pl.Parent = root
+	elseif not on and l then
+		l:Destroy()
+	end
+end
+
+-- Events --------------------------------------------------------------------------
+
+ForestEvent.OnClientEvent:Connect(function(kind: string, payload: any)
+	if kind == "charges" then
+		showCharges(payload)
+		if payload < MAX then
+			pulse()
+			say(if payload == 1 then "Careful! One shield left." else "Ouch, Glitch Goo! A shield took the hit.")
+		end
+	elseif kind == "lit" then
+		say("Lantern lit: " .. tostring(payload.area))
+	elseif kind == "fade" then
+		fadeTo(0, 0.3)
+	elseif kind == "arrive" then
+		setLantern(payload.dark == true)
+		task.wait(0.15)
+		fadeTo(1, 0.45)
+	elseif kind == "beam" then
+		setLantern(payload.dark == true)
+		task.wait(0.25)
+		fadeTo(1, 0.6)
+		say("Shields out! Beamed back to " .. tostring(payload.area) .. ". Your capsules are safe.")
+	end
+end)

@@ -1571,7 +1571,7 @@ function Planet.build(): Layout
 		end
 	end
 
-	-- A world built in Studio from the low-poly asset packs (tools/WorldBuilder.luau)
+	-- A world built in Studio from the low-poly asset packs (tools/ForestBuilder.luau)
 	-- is used as it is: the spawn, the Vault and the capsule spots come from its Markers.
 	local prebuilt = workspace:FindFirstChild("SoSPlanet")
 	local markers = prebuilt and prebuilt:FindFirstChild("Markers")
@@ -1590,14 +1590,23 @@ function Planet.build(): Layout
 		if spawn and spawn:IsA("SpawnLocation") then
 			spawn.Enabled = true
 		end
-		prebuilt:SetAttribute("GroundY", 0)
-		prebuilt:SetAttribute("ResetY", -Tuning.RESET_DEPTH)
-		applyLighting()
+		-- The forest builder sets its own ground, reset height and lighting.
+		local groundY = prebuilt:GetAttribute("GroundY")
+		if type(groundY) ~= "number" then
+			groundY = 0
+			prebuilt:SetAttribute("GroundY", 0)
+		end
+		if type(prebuilt:GetAttribute("ResetY")) ~= "number" then
+			prebuilt:SetAttribute("ResetY", -Tuning.RESET_DEPTH)
+		end
+		if not Lighting:FindFirstChild("SoSForestMood") then
+			applyLighting()
+		end
 		built = {
 			spawn = at("Spawn"),
 			vault = at("Vault"),
 			capsules = spots,
-			groundY = 0,
+			groundY = groundY :: number,
 		}
 		return built :: Layout
 	end

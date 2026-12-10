@@ -184,6 +184,13 @@ local function playWaves(player: Player, session: Session, result: any, timerExp
 	end
 
 	VaultWorld.outcome(result.vault.outcome, result.vault.capsules_kept)
+	if result.vault.outcome == "secured" then
+		-- Mission success: the Glitch Goo drains (ForestService watches this).
+		local planet = workspace:FindFirstChild("SoSPlanet")
+		if planet then
+			planet:SetAttribute("GooDrained", true)
+		end
+	end
 	VaultEvent:FireClient(player, "outcome", {
 		outcome = result.vault.outcome,
 		capsules_kept = result.vault.capsules_kept,

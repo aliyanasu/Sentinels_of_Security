@@ -16,6 +16,8 @@
 	  Roll         Shift / X / Dash button on the ground: a quick roll forward
 	  Long jump    jump during a roll: a big forward dive
 	  Air dash     Shift / X / Dash button in the air (one per jump)
+	  Slow fall    hold jump while falling
+	  Wall bounce  jump in the air next to a wall
 ]]
 
 return {
@@ -54,6 +56,17 @@ return {
 
 	-- Bouncy mushrooms
 	BOUNCE_VELOCITY = 95,
+
+	-- Slow fall: hold jump while falling (the forest's long glides)
+	SLOW_FALL_SPEED = 11, -- the fastest you fall while holding jump
+
+	-- Wall bounce: jump in the air next to a wall
+	WALL_BOUNCE_UP = 55,
+	WALL_BOUNCE_OUT = 32,
+	WALL_BOUNCE_REACH = 2.8, -- how close the wall must be (studs from the body's centre)
+
+	-- Glitch Goo: immunity charges (shields) before being beamed to a lantern
+	GOO_CHARGES = 3,
 
 	-- Falling off the planet: you are put back where you last stood (no death, only reset)
 	RESET_DEPTH = 70,
