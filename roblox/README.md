@@ -391,6 +391,10 @@ and falling leaves.
   area redraws only the chunks it touches. To redraw all of it, run
   `require(...ForestBuilder).redrawGround()` the same way as the rebuild below.
   Don't edit the triangles by hand: they are redrawn on every rebuild.
+- Rocks, boulders, the cliffs and Cliffside's terraces, the stone ledges, and the
+  walls, floors and roofs inside the Hollow Tree, the Cliff and the Burrow are made
+  the same way, from flat-coloured triangles. The builder places the pack rock
+  models first and then swaps each one for a faceted rock of the same size.
 - **ServerStorage > SoSTools > ForestBuilder** (a copy of `tools/ForestBuilder.luau`)
   builds `workspace.SoSPlanet`. To rebuild everything, run this in the command bar
   (View > Command Bar), in Edit mode:

@@ -148,6 +148,7 @@ end
 -- Clone an asset, scale it, turn it, and stand it on a point (or put its top at o.top).
 local function put(src, pos, o)
 	o = o or {}
+	local rocky = typeof(src) == "string" and (src:find("Rock") or src:find("Boulder") or src:find("Stone Map/wall")) and not o.noFacet
 	if typeof(src) == "string" then
 		src = A(src)
 	end
@@ -199,6 +200,9 @@ local function put(src, pos, o)
 		c.Name = o.name
 	end
 	c.Parent = o.parent or workspace
+	if rocky then
+		c:SetAttribute("Facet", true) -- swapped for low-poly triangles later
+	end
 	return c, mx.Y + dy, mx - mn
 end
 
@@ -246,6 +250,10 @@ local function mesh(path, size, cf, color, parent, name)
 	end
 	m.Name = name or m.Name
 	m.Parent = parent
+	if path:find("Stone Map") then
+		m:SetAttribute("Facet", true) -- swapped for low-poly triangles later
+		m:SetAttribute("FacetKind", if path:find("FLOOR") then "slab" elseif size.Y > 1.5 * math.max(size.X, size.Z) then "column" else "boulder")
+	end
 	return m
 end
 
@@ -457,7 +465,7 @@ local function shade(color, a, b)
 	local k = 0.94 + hash(a, b) * 0.1
 	return Color3.new(math.min(color.R * k, 1), math.min(color.G * k, 1), math.min(color.B * k, 1))
 end
-local function tri(a, b, c, color, parent)
+local function tri(a, b, c, color, parent, o)
 	local ab, ac, bc = b - a, c - a, c - b
 	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
 	if abd > acd and abd > bcd then
@@ -474,17 +482,161 @@ local function tri(a, b, c, color, parent)
 	local up = bc:Cross(right).Unit
 	local back = bc.Unit
 	local height = math.abs(ab:Dot(up))
-	local T = 2
-	local down = if right.Y < 0 then right else -right
+	local T = o and o.T or 2
+	local down
+	if o and o.into then
+		down = if right:Dot(o.into) > 0 then right else -right
+	else
+		down = if right.Y < 0 then right else -right
+	end
 	for k = 1, 2 do
 		local depth = math.abs((if k == 1 then ab else ac):Dot(back))
 		if height > 0.05 and depth > 0.05 then
 			local mid = (if k == 1 then (a + b) / 2 else (a + c) / 2) + down * (T / 2)
 			local r, bk = if k == 1 then right else -right, if k == 1 then back else -back
-			part({ Class = "WedgePart", Name = "Facet", Size = Vector3.new(T, height, depth), CFrame = CFrame.fromMatrix(mid, r, up, bk), Color = color, Material = Enum.Material.SmoothPlastic, Parent = parent })
+			local w = part({ Class = "WedgePart", Name = "Facet", Size = Vector3.new(T, height, depth), CFrame = CFrame.fromMatrix(mid, r, up, bk), Color = color, Material = Enum.Material.SmoothPlastic, Parent = parent })
+			if o and o.collide == false then
+				w.CanCollide = false
+				w.CanTouch = false
+			end
+			if o and o.query == false then
+				w.CanQuery = false
+			end
 		end
 	end
 end
+-- Low-poly solids for rocks, cliffs and stone ledges. The rock models from
+-- the packs (and the stone ledges) are marked with a "Facet" attribute when
+-- they are placed; once a builder function finishes, facetize() swaps each
+-- marked piece for flat-coloured triangles that fill the same box:
+--   "boulder" - a lumpy gem shape (small rocks and boulders),
+--   "column"  - a tall faceted pillar (cliff rocks, terraces, ridges),
+--   "slab"    - a flat-topped stone you can stand on (pillar caps, ledges).
+local facetSeed = 0
+local function facetSolid(cf, size, color, parent, kind, o)
+	facetSeed += 1
+	local sd = facetSeed * 7.31
+	local hx, hy, hz = size.X / 2, size.Y / 2, size.Z / 2
+	local per = 2 * math.pi * math.sqrt((hx * hx + hz * hz) / 2)
+	local small = math.max(hx, hz) < 4
+	local n = math.clamp(math.floor(per / 14 + 0.5), if small then 5 else 6, if kind == "column" then 9 else 12)
+	-- Rings of corners up the piece: { height, size, twist, dent, wobble }.
+	local rings
+	if kind == "slab" then
+		rings = { { -hy, 0.9, 0.5, 0.06, 0 }, { hy, 1, 0, 0.07, 0 } }
+	elseif kind == "column" then
+		local k = math.clamp(math.floor(size.Y / 24), 1, 4)
+		rings = {}
+		for i = 0, k do
+			table.insert(rings, { -hy + i / k * 2 * hy, if i == k then 0.88 else 1, (i % 2) * 0.5, 0.1, if i == 0 or i == k then 0 else 0.25 / k })
+		end
+	elseif small then
+		rings = { { -hy, 0.85, 0, 0.12, 0 }, { hy * 0.4, 0.72, 0.5, 0.14, 0.08 } }
+	else
+		rings = { { -hy, 0.8, 0, 0.1, 0 }, { -hy * 0.15, 1, 0.5, 0.12, 0.06 }, { hy * 0.62, 0.64, 0, 0.14, 0.05 } }
+	end
+	local R = {}
+	for i, rg in ipairs(rings) do
+		R[i] = {}
+		for j = 0, n - 1 do
+			local a = (j + rg[3]) / n * 2 * math.pi
+			local f = rg[2] * (1 - rg[4] * hash(sd + i * 3.1, j * 1.7))
+			local y = rg[1] + (hash(sd + j * 2.3, i * 5.9) - 0.5) * 2 * rg[5] * hy
+			R[i][j] = cf:PointToWorldSpace(Vector3.new(math.cos(a) * hx * f, y, math.sin(a) * hz * f))
+		end
+	end
+	local flatTop = kind ~= "boulder"
+	local apex = cf:PointToWorldSpace(if flatTop then Vector3.new(0, rings[#rings][1], 0) else Vector3.new((hash(sd, 9.1) - 0.5) * hx * 0.3, hy, (hash(sd, 4.7) - 0.5) * hz * 0.3))
+	local centre = cf.Position
+	local T = math.clamp(math.min(hx, hy, hz) * 0.6, 0.5, 3)
+	local opts = { T = T, collide = o.collide, query = o.query }
+	local function face(a, b, c, i, j)
+		local nrm = (b - a):Cross(c - a)
+		local ny = if nrm.Magnitude > 0 then math.abs(nrm.Unit.Y) else 0
+		local col = shade(if ny > 0.8 then color:Lerp(Color3.new(1, 1, 1), 0.06) else color, sd + i, j)
+		opts.into = centre - (a + b + c) / 3
+		tri(a, b, c, col, parent, opts)
+	end
+	for i = 1, #R - 1 do
+		for j = 0, n - 1 do
+			local j1 = (j + 1) % n
+			local a, b, c, d = R[i][j], R[i][j1], R[i + 1][j], R[i + 1][j1]
+			face(a, b, d, i, j)
+			face(a, d, c, i + 0.5, j)
+		end
+	end
+	local top = R[#R]
+	for j = 0, n - 1 do
+		face(top[j], top[(j + 1) % n], apex, #R + 1, j)
+	end
+end
+
+local function facetize()
+	local list = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d:GetAttribute("Facet") then
+			table.insert(list, d)
+		end
+	end
+	for i, d in ipairs(list) do
+		if d.Parent then
+			local holder = d
+			if d:IsA("BasePart") then
+				holder = folder(d.Name, d.Parent)
+			end
+			for _, p in ipairs(partsOf(d)) do
+				if p ~= d and not p:IsA("MeshPart") then
+					continue -- not rock (a rune or a light on it)
+				end
+				local s = p.Size
+				local kind = d:GetAttribute("FacetKind") or (if p.Name == "FLOOR" then "slab" elseif s.Y > 1.5 * math.max(s.X, s.Z) then "column" else "boulder")
+				facetSolid(p.CFrame, s, p.Color, holder, kind, { collide = p.CanCollide, query = p.CanQuery })
+				p:Destroy()
+			end
+			if d.Parent then
+				d:SetAttribute("Facet", nil)
+			end
+			if i % 8 == 0 then
+				task.wait()
+			end
+		end
+	end
+end
+
+-- A flat-topped stone ledge (faceted when the builder finishes).
+local function slabPart(props)
+	local p = part(props)
+	p:SetAttribute("Facet", true)
+	p:SetAttribute("FacetKind", "slab")
+	return p
+end
+
+-- A faceted round lid: flat (rise 0) for a floor, or a low cone for a roof or
+-- the top of a crag. `into` is the side the triangles get their thickness on.
+local function facetCap(center, r, n, rise, colors, parent, into, name)
+	local m = folder(name or "Cap", parent)
+	local sd = center.X * 0.21 + center.Z * 0.07 + center.Y
+	local outer, inner = {}, {}
+	for k = 0, n - 1 do
+		local a = k / n * 2 * math.pi
+		local rr = r / math.cos(math.pi / n) * (if rise == 0 then 1 else 1 - 0.06 * hash(sd + k, 1.7))
+		outer[k] = center + Vector3.new(math.cos(a) * rr, 0, math.sin(a) * rr)
+		local a2 = (k + 0.5) / n * 2 * math.pi
+		local ri = r * 0.55 * (1 - 0.12 * hash(sd + k, 4.1))
+		inner[k] = center + Vector3.new(math.cos(a2) * ri, rise * (0.45 + 0.3 * hash(sd, k)), math.sin(a2) * ri)
+	end
+	local apex = center + Vector3.new(0, rise, 0)
+	local opts = { into = into, T = 2 }
+	for k = 0, n - 1 do
+		local k1 = (k + 1) % n
+		local col = colors[math.floor(hash(sd + k * 1.3, 2.9) * #colors) + 1]
+		tri(outer[k], outer[k1], inner[k], shade(col, sd + k, 1), m, opts)
+		tri(outer[k1], inner[k1], inner[k], shade(col, sd + k, 2), m, opts)
+		tri(inner[k], inner[k1], apex, shade(col, sd + k, 3), m, opts)
+	end
+	return m
+end
+
 local function drawChunk(cx, cz, holder)
 	local name = "G" .. cx .. "_" .. cz
 	local old = holder:FindFirstChild(name)
@@ -790,20 +942,56 @@ local function logBridge(a, b, w, parent)
 end
 
 -- A hollow, many-sided shell standing on `o.center` (its Y is the base): the
--- Hollow Tree's trunk and the Rock. Openings are cut where `o.gaps` say, each
--- { angle, bottom, top } with world heights.
+-- Hollow Tree's trunk, the Rock and the Burrow. Built from flat-coloured
+-- triangles with a slight dent at each corner, so it looks carved rather than
+-- boarded. Openings are cut where `o.gaps` say, each { angle, bottom, top }
+-- with world heights. `o.inside` means you see it from inside (a room).
 local function shell(o)
 	local m = folder(o.name or "Shell", o.parent)
 	local n = o.sides
-	local seg = 2 * o.r * math.tan(math.pi / n) + 0.4
+	local c = o.center
+	local inside = o.inside
+	-- Side k is centred on angle k/n (doors line up with side centres), so its
+	-- corners sit half a step either side.
+	local rs = (if inside then o.r - o.thick else o.r) / math.cos(math.pi / n)
+	local J = o.dent or 2
+	local sd = c.X * 0.37 + c.Z * 0.11
+	local ROW = o.row or 9
+	local function topAt(k)
+		return o.top + (if o.jag then (hash(sd + (k % n) * 0.7, 3.3) - 0.5) * 2 * o.jag else 0)
+	end
+	-- Heights every corner column shares (so the sides join without cracks).
+	local levels, edge = { c.Y }, { [c.Y] = true }
+	local lowTop = o.top - (o.jag or 0) - 2
+	for y = c.Y + ROW, lowTop, ROW do
+		table.insert(levels, y)
+	end
+	for _, g in ipairs(o.gaps or {}) do
+		for _, y in ipairs({ g.bottom, g.top }) do
+			if y > c.Y and y < lowTop and not edge[y] then
+				table.insert(levels, y)
+				edge[y] = true
+			end
+		end
+	end
+	table.sort(levels)
+	local function corner(k, y, isTop)
+		local a = (k - 0.5) / n * 2 * math.pi
+		local still = edge[y] or isTop
+		local d = if still then 0 else hash(sd + (k % n) * 1.31, y * 0.173) * J
+		local r = if inside then rs + d else rs - d
+		-- Nudge inner corners up or down a little so the rows don't line up.
+		local yy = if still then y else y + (hash(sd + (k % n) * 0.91, y * 0.31) - 0.5) * ROW * 0.5
+		return Vector3.new(c.X + math.cos(a) * r, yy, c.Z + math.sin(a) * r)
+	end
+	local opts = { T = o.thick }
 	for k = 0, n - 1 do
 		local a = k / n * 2 * math.pi
-		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
-		local top = o.top + (if o.jag then rng:NextNumber(-o.jag, o.jag) else 0)
-		local spans = { { o.center.Y, top } }
+		local sideTop = math.max(topAt(k), topAt(k + 1))
+		local spans = { { c.Y, sideTop } }
 		for _, g in ipairs(o.gaps or {}) do
-			local d = math.abs((a - g.angle + math.pi) % (2 * math.pi) - math.pi)
-			if d < math.pi / n then
+			local dd = math.abs((a - g.angle + math.pi) % (2 * math.pi) - math.pi)
+			if dd < math.pi / n then
 				local cut = {}
 				for _, sp in ipairs(spans) do
 					if g.bottom > sp[1] then
@@ -816,18 +1004,30 @@ local function shell(o)
 				spans = cut
 			end
 		end
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		opts.into = if inside then dir else -dir
 		for _, sp in ipairs(spans) do
-			local h = sp[2] - sp[1]
-			if h > 0.4 then
-				local p = o.center + dir * (o.r - o.thick / 2)
-				local y = sp[1] + h / 2
-				part({
-					Name = "Wall",
-					Size = Vector3.new(seg, h, o.thick),
-					CFrame = CFrame.lookAt(Vector3.new(p.X, y, p.Z), Vector3.new(o.center.X, y, o.center.Z)),
-					Color = if o.colors then o.colors[k % #o.colors + 1] else o.color,
-					Parent = m,
-				})
+			local ys = { sp[1] }
+			for _, y in ipairs(levels) do
+				if y > sp[1] + 0.5 and y < sp[2] - 0.5 then
+					table.insert(ys, y)
+				end
+			end
+			table.insert(ys, sp[2])
+			for i = 1, #ys - 1 do
+				local ya, yb = ys[i], ys[i + 1]
+				local last = yb == sideTop
+				local A, B = corner(k, ya), corner(k + 1, ya)
+				local C2 = corner(k, if last then topAt(k) else yb, last)
+				local D = corner(k + 1, if last then topAt(k + 1) else yb, last)
+				local col = if o.colors then o.colors[math.floor(hash(sd + k * 1.7, ya * 0.23) * #o.colors) + 1] else o.color
+				if hash(sd + k, i) < 0.5 then
+					tri(A, B, D, shade(col, sd + k, i), m, opts)
+					tri(A, D, C2, shade(col, sd + k, i + 0.5), m, opts)
+				else
+					tri(A, B, C2, shade(col, sd + k, i), m, opts)
+					tri(B, D, C2, shade(col, sd + k, i + 0.5), m, opts)
+				end
 			end
 		end
 	end
@@ -1561,7 +1761,7 @@ function M.hollowTree()
 	local SIDES = 20
 	local height = top - 8
 	local inside = folder("Inside the Hollow Tree", f)
-	part({ Name = "Floor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, IN * 2 + 2, IN * 2 + 2), CFrame = CFrame.new(H0 - Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.earth, Parent = inside })
+	facetCap(H0, IN + 1, SIDES, 0, { C.earth, C.earth:Lerp(C.bark, 0.3) }, inside, Vector3.new(0, -1, 0), "Floor")
 	gooPit(CFrame.new(H0 + Vector3.new(0, 0.3, 0)), Vector3.new(26, 0.6, 26), inside)
 	local inA = 0
 	local inDir = Vector3.new(math.cos(inA), 0, math.sin(inA))
@@ -1622,8 +1822,9 @@ function M.hollowTree()
 		colors = { C.bark, C.bark:Lerp(C.trunk, 0.45), C.bark:Lerp(C.dark, 0.12) },
 		parent = inside,
 		name = "InsideWalls",
+		inside = true,
 	})
-	part({ Name = "Roof", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, IR * 2 + 4, IR * 2 + 4), CFrame = CFrame.new(H0.X, topY + 15.5, H0.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = C.bark:Lerp(C.dark, 0.3), Parent = inside })
+	facetCap(Vector3.new(H0.X, topY + 14, H0.Z), IR + 1, SIDES, 6, { C.bark:Lerp(C.dark, 0.3), C.bark:Lerp(C.dark, 0.4) }, inside, Vector3.new(0, 1, 0), "Roof")
 	for _, d in ipairs({ { inDir, H0.Y, "HollowBack" }, { exitDir, topY, "HollowOut" } }) do
 		local base = Vector3.new(H0.X, d[2], H0.Z) + d[1] * (IR - 4.4)
 		local door = woodDoor(base, -d[1], inside)
@@ -1734,7 +1935,7 @@ function M.theRock()
 	part({ Name = "Floor", Size = Vector3.new(IN * 2 + 2, 4, IN * 2 + 2), CFrame = CFrame.new(RI - Vector3.new(0, 3, 0)), Color = C.dark, Parent = inside })
 	gooPit(CFrame.new(RI - Vector3.new(0, 0.5, 0)), Vector3.new(IN * 2, 1, IN * 2), inside)
 	local entry = around(RI, doorA, IN - 4.5, RI.Y)
-	part({ Name = "EntryLedge", Size = Vector3.new(20, 2, 9), CFrame = CFrame.lookAt(entry, Vector3.new(RI.X, entry.Y, RI.Z)), Color = C.rockTop, Parent = inside })
+	slabPart({ Name = "EntryLedge", Size = Vector3.new(20, 2, 9), CFrame = CFrame.lookAt(entry, Vector3.new(RI.X, entry.Y, RI.Z)), Color = C.rockTop, Parent = inside })
 	checkpoint("Inside the Cliff", entry + doorRight * 6 + Vector3.new(0, 1, 0), inside)
 	arrival("RockIn", entry - doorDir * 3 - doorRight * 4 + Vector3.new(0, 1, 0), RI)
 
@@ -1762,7 +1963,7 @@ function M.theRock()
 	a += math.pi
 	local land = around(RI, a, 18.5, y - 1)
 	local landDir = Vector3.new(math.cos(a), 0, math.sin(a))
-	part({ Name = "Landing", Size = Vector3.new(16, 2, 8), CFrame = CFrame.lookAt(land, Vector3.new(RI.X, land.Y, RI.Z)), Color = C.rockTop, Parent = route })
+	slabPart({ Name = "Landing", Size = Vector3.new(16, 2, 8), CFrame = CFrame.lookAt(land, Vector3.new(RI.X, land.Y, RI.Z)), Color = C.rockTop, Parent = route })
 	checkpoint("Cliff Halfway", land + Vector3.new(-landDir.Z, 0, landDir.X) * 5 + Vector3.new(0, 1, 0), inside)
 	for _ = 1, 3 do
 		ledge()
@@ -1779,7 +1980,7 @@ function M.theRock()
 	local exitDir = Vector3.new(math.cos(exitA), 0, math.sin(exitA))
 	y += 2
 	local ex = around(RI, exitA, IN - 4.5, y - 1)
-	part({ Name = "ExitLedge", Size = Vector3.new(14, 2, 9), CFrame = CFrame.lookAt(ex, Vector3.new(RI.X, ex.Y, RI.Z)), Color = C.rockTop, Parent = inside })
+	slabPart({ Name = "ExitLedge", Size = Vector3.new(14, 2, 9), CFrame = CFrame.lookAt(ex, Vector3.new(RI.X, ex.Y, RI.Z)), Color = C.rockTop, Parent = inside })
 	local yOut = ROCK.floor + (y - RI.Y) -- the same height outside
 
 	-- The walls and roof inside, with a door each end.
@@ -1793,8 +1994,9 @@ function M.theRock()
 		colors = { C.rock, C.rock:Lerp(C.dark, 0.14), C.rock:Lerp(C.cream, 0.08) },
 		parent = inside,
 		name = "InsideWalls",
+		inside = true,
 	})
-	part({ Name = "Roof", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, ROCK.r * 2 + 4, ROCK.r * 2 + 4), CFrame = CFrame.new(RI.X, innerTop + 1.5, RI.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = C.rock:Lerp(C.dark, 0.3), Parent = inside })
+	facetCap(Vector3.new(RI.X, innerTop, RI.Z), ROCK.r + 1, ROCK.sides, 6, { C.rock:Lerp(C.dark, 0.3), C.rock:Lerp(C.dark, 0.42) }, inside, Vector3.new(0, 1, 0), "Roof")
 	local function closedDoor(center, dir, floorY, parent)
 		local base = Vector3.new(center.X, floorY, center.Z) + dir * (ROCK.r - 4.4)
 		local cf = CFrame.lookAt(base, base + dir)
@@ -1831,7 +2033,7 @@ function M.theRock()
 	})
 	-- A flat, craggy top, level with the cliff ridge behind it.
 	local capM = folder("RockCap", f)
-	part({ Name = "Top", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, ROCK.r * 2 + 4, ROCK.r * 2 + 4), CFrame = CFrame.new(RC.X, ROCK.top + 0.5, RC.Z) * CFrame.Angles(0, 0, math.rad(90)), Color = C.rock, Parent = capM })
+	facetCap(Vector3.new(RC.X, ROCK.top - 2, RC.Z), ROCK.r + 1, ROCK.sides, 4, { C.rock, C.rockTop }, capM, Vector3.new(0, -1, 0), "Top")
 	pillar(RC.X - 6, RC.Z - 4, ROCK.top + 6, 22, capM, nil, ROCK.top)
 	for k = 1, 4 do
 		put(if k % 2 == 0 then "DD/Boulder1" else "DD/Rock3", around(RC, k * 1.6, ROCK.r - 6, ROCK.top + 3), { parent = capM, scale = rng:NextNumber(1.2, 1.8), sink = 1 })
@@ -1853,14 +2055,14 @@ function M.theRock()
 	end
 	-- A flat stone threshold up to the foot door.
 	local th = Vector3.new(RC.X, ROCK.floor - 1, RC.Z) + doorDir * (ROCK.r + 3)
-	part({ Name = "Threshold", Size = Vector3.new(8, 2, 8), CFrame = CFrame.lookAt(th, th + doorDir), Color = C.rockTop, Parent = f })
+	slabPart({ Name = "Threshold", Size = Vector3.new(8, 2, 8), CFrame = CFrame.lookAt(th, th + doorDir), Color = C.rockTop, Parent = f })
 	arrival("RockBack", step, step + doorDir * 10)
 	-- Outside the high door: a ledge where you come out, with capsule 5 on it
 	-- (you can see it glowing from the foot of Cliffside, but the only way up
 	-- is through the cliff), and a zipline back down to where Breezy waits.
 	local outP = Vector3.new(RC.X, yOut, RC.Z) + exitDir * (ROCK.r + 4)
 	local side = Vector3.new(-exitDir.Z, 0, exitDir.X)
-	part({ Name = "OutLedge", Size = Vector3.new(16, 2, 14), CFrame = CFrame.lookAt(outP + exitDir * 2 - Vector3.new(0, 1, 0), outP + exitDir * 3 - Vector3.new(0, 1, 0)), Color = C.rockTop, Parent = f })
+	slabPart({ Name = "OutLedge", Size = Vector3.new(16, 2, 14), CFrame = CFrame.lookAt(outP + exitDir * 2 - Vector3.new(0, 1, 0), outP + exitDir * 3 - Vector3.new(0, 1, 0)), Color = C.rockTop, Parent = f })
 	arrival("RockOut", outP + exitDir * 1.5, outP + exitDir * 10)
 	-- The zipline starts at the ledge's edge on Breezy's side, so the rope
 	-- runs clear of the ledge; the capsule sits on the other side.
@@ -2071,15 +2273,20 @@ function M.interiors()
 	local bur = folder("The Burrow", f)
 	bur:SetAttribute("Dark", true)
 	local RR, HIGH = 24, 18
-	part({ Name = "RoomFloor", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, RR * 2 + 2, RR * 2 + 2), CFrame = CFrame.new(T0 - Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.earth, Parent = bur })
-	part({ Name = "RoomRoof", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2, RR * 2 + 4, RR * 2 + 4), CFrame = CFrame.new(T0 + Vector3.new(0, HIGH + 1, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.earth, Parent = bur })
-	local n = 24
-	local seg = 2 * (RR + 1) * math.tan(math.pi / n) + 0.4
-	for k = 0, n - 1 do
-		local a = (k + 0.5) / n * 2 * math.pi
-		local p = around(T0, a, RR + 1, T0.Y + HIGH / 2)
-		part({ Name = "Wall", Size = Vector3.new(seg, HIGH + 2, 2), CFrame = CFrame.lookAt(p, Vector3.new(T0.X, p.Y, T0.Z)), Color = C.bark, Parent = bur })
-	end
+	facetCap(T0, RR + 1, 24, 0, { C.earth, C.earth:Lerp(C.bark, 0.25) }, bur, Vector3.new(0, -1, 0), "RoomFloor")
+	facetCap(T0 + Vector3.new(0, HIGH, 0), RR + 2, 24, 4, { C.earth:Lerp(C.dark, 0.2), C.bark:Lerp(C.dark, 0.2) }, bur, Vector3.new(0, 1, 0), "RoomRoof")
+	shell({
+		center = T0 - Vector3.new(0, 1, 0),
+		r = RR + 2,
+		thick = 2,
+		sides = 24,
+		top = T0.Y + HIGH + 1,
+		row = 7,
+		colors = { C.bark, C.earth, C.bark:Lerp(C.earth, 0.5) },
+		parent = bur,
+		name = "Walls",
+		inside = true,
+	})
 	-- Roots hanging from the roof.
 	for k = 1, 10 do
 		local a = k / 10 * 2 * math.pi + 0.2
@@ -2495,6 +2702,7 @@ for name, fn in pairs(M) do
 	if type(fn) == "function" and name ~= "checkpoint" then
 		M[name] = function(...)
 			local r = table.pack(fn(...))
+			facetize()
 			flushGround()
 			return table.unpack(r, 1, r.n)
 		end
