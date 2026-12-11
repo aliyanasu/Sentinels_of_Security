@@ -383,11 +383,14 @@ muted: late-afternoon sun, grey-lavender fog, about 20% less colour, dust motes
 and falling leaves.
 
 - The packs live in **ServerStorage > SoSAssets > Packs**. Nothing in them is changed.
-- The ground (islands, paths and the hills round the edge) is smooth **Terrain**, one solid
-  piece with no seams to fall through. Each piece is drawn from an invisible
-  `GroundShape` part in its area, so rebuilding an area redraws only its ground.
-  To shape the ground by hand, use the Terrain Editor (**Home > Editor**, or the
-  **Terrain** tab).
+- The ground (islands, paths and the hills round the edge) is a low-poly mesh of
+  flat-coloured triangles, in the same style as the trees and rocks: grass on gentle
+  slopes, earth on steep ones. It is one seamless surface with no cracks to fall
+  through. It lives in `workspace.SoSPlanet.Ground`, in 64-stud chunks. Each chunk
+  is drawn from the invisible `GroundShape` parts in the areas, so rebuilding an
+  area redraws only the chunks it touches. To redraw all of it, run
+  `require(...ForestBuilder).redrawGround()` the same way as the rebuild below.
+  Don't edit the triangles by hand: they are redrawn on every rebuild.
 - **ServerStorage > SoSTools > ForestBuilder** (a copy of `tools/ForestBuilder.luau`)
   builds `workspace.SoSPlanet`. To rebuild everything, run this in the command bar
   (View > Command Bar), in Edit mode:
@@ -497,7 +500,7 @@ a normal tree, rock and hill.
 | 6 | Hollow Capsule | Inside the Hollow Tree | At the very top of the climb inside, by the door out to The Canopy |
 | 7 | Echo Capsule | The Burrow | Win the Echo Stones and it appears over the hum stone in the middle |
 | 8 | Breezy Capsule | Cliffside, top terrace | Beat Breezy in the race up the terraces and it appears by the finish |
-| 9 | Peekaboo Capsule | Vault Clearing | The Peeper waits on the path into the glade. Talk to it (F) and it starts hide-and-seek: find it three times as it hides behind bushes and press F each time, then it puts the capsule back in the hollow log |
+| 9 | Peekaboo Capsule | Mossy Crossing | The Peeper waits on the Mossy Crossing, near where the path from the Landing Ledge comes in. Talk to it (F) and it starts hide-and-seek: find it three times as it hides behind bushes and press F each time, then it puts the capsule back in the hollow log |
 | 10 | Shroom Capsule | Shroom Hop | On the big mushroom at the end of the bouncy caps |
 
 Suggested re-hunt order: 1, 2, 9, 3, 6, 10, 4, 8, 5, 7 (the Glowberry for

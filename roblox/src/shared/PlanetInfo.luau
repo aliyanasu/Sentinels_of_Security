@@ -47,7 +47,7 @@ PlanetInfo.CAPSULES = {
 	{ name = "Hollow Capsule", zone = "hollow" },
 	{ name = "Echo Capsule", zone = "tunnels" },
 	{ name = "Breezy Capsule", zone = "cliffside" },
-	{ name = "Peekaboo Capsule", zone = "clearing" },
+	{ name = "Peekaboo Capsule", zone = "crossing" },
 	{ name = "Shroom Capsule", zone = "shroomHop" },
 } :: { CapsuleInfo }
 

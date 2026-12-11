@@ -17,7 +17,7 @@
 	  east edge, behind a gate of dark trunks.
 	Inside the Cliff, Inside the Hollow Tree and the Burrow are built far off
 	the map: walk into a door to be taken there, and out again.
-	.challenges() places the Peeper's hiding spots, and .sideChallenges()
+	.challenges() places the Peeper's hiding spots (round the Mossy Crossing), and .sideChallenges()
 	builds the two side challenges, Breezy's Race and the Echo Stones.
 
 	Gameplay hangs on named, tagged pieces, not on the models:
@@ -265,12 +265,14 @@ end
 
 local root, markersF
 local shapes -- the ground shapes, read from the place once per run
+local dirty = {} -- ground chunks to redraw
 
 local function setup(fresh)
 	root = workspace:FindFirstChild("SoSPlanet")
 	if fresh then
 		workspace.Terrain:Clear()
 		shapes = nil
+		dirty = {}
 		if root then
 			root:Destroy()
 			root = nil
@@ -335,13 +337,15 @@ end
 -- Building blocks
 ---------------------------------------------------------------------------
 
--- The ground is smooth terrain, one solid piece, not stacked tiles. Each fill
+-- The ground is one solid low-poly piece, not stacked tiles. Each fill
 -- is recorded by an invisible "GroundShape" part in its area (attributes Kind,
--- Fill, Mat and its size). The terrain is drawn as one height map: each 4-stud
--- column takes the highest shape over it, with the top voxel part-filled so
--- the grass sits at the right height. An area can be rebuilt without leaving
--- its old ground behind, and the forest fill can see where the ground is.
-local Terrain = workspace.Terrain
+-- Fill, Mat and its size). The ground itself is drawn as one low-poly height map
+-- in the "Ground" model, in 64-stud chunks: each grid point takes the highest
+-- shape over it, flat tops become plain flat parts and slopes become faceted
+-- triangles (two wedges each) that share their edges, so there are no seams to
+-- fall through. Off the edge of the ground the mesh slopes down into the goo,
+-- grass on gentle slopes and earth on steep ones. Every builder function
+-- redraws the chunks it touched when it finishes (see the end of the file).
 local GROUND_BOTTOM = -12
 local function groundMat(color)
 	if color == C.sage then
@@ -350,18 +354,6 @@ local function groundMat(color)
 		return "Ground"
 	end
 	return "Grass"
-end
-local function terrainOp(shape, mat)
-	local kind = shape:GetAttribute("Kind")
-	local m = Enum.Material[mat or shape:GetAttribute("Mat")]
-	local cf = shape:GetAttribute("Fill")
-	if kind == "Cylinder" then
-		Terrain:FillCylinder(cf, shape:GetAttribute("Height"), shape:GetAttribute("Radius"), m)
-	elseif kind == "Ball" then
-		Terrain:FillBall(cf.Position, shape:GetAttribute("Radius"), m)
-	else
-		Terrain:FillBlock(cf, shape:GetAttribute("BlockSize"), m)
-	end
 end
 local function shapeInfo(p)
 	local kind, cf = p:GetAttribute("Kind"), p:GetAttribute("Fill")
@@ -387,6 +379,7 @@ local function shapeInfo(p)
 		s.lo = Vector2.new(mn.X, mn.Z)
 		s.hi = Vector2.new(mx.X, mx.Z)
 		s.top = mx.Y
+		s.bottom = mn.Y
 		s.n = cf.UpVector
 		s.p0 = cf:PointToWorldSpace(Vector3.new(0, h.Y, 0))
 	end
@@ -422,60 +415,206 @@ local function heightOf(s, x, z)
 	end
 	return nil
 end
-local function rasterize(lo, hi, yTop)
-	local x0, z0 = math.floor(lo.X / 4) * 4, math.floor(lo.Y / 4) * 4
-	local x1, z1 = math.ceil(hi.X / 4) * 4, math.ceil(hi.Y / 4) * 4
-	local cands, carve = {}, {}
-	for _, s in ipairs(allShapes()) do
-		if s.lo.X <= x1 and s.hi.X >= x0 and s.lo.Y <= z1 and s.hi.Y >= z0 then
-			if s.mat == "Air" then
-				table.insert(carve, s)
-			else
-				table.insert(cands, s)
-				yTop = math.max(yTop, s.top)
+local CHUNK = 64
+local GOO_FLOOR = -2
+local function markDirty(lo, hi)
+	for cx = math.floor((lo.X - 17) / CHUNK), math.floor((hi.X + 17) / CHUNK) do
+		for cz = math.floor((lo.Y - 17) / CHUNK), math.floor((hi.Y + 17) / CHUNK) do
+			dirty[cx .. "," .. cz] = { cx, cz }
+		end
+	end
+end
+local function gridOf(cx, cz)
+	local mx, mz = (cx + 0.5) * CHUNK, (cz + 0.5) * CHUNK
+	local d2 = mx * mx + mz * mz
+	return if d2 < 250 * 250 then 8 elseif d2 < 330 * 330 then 16 else 32
+end
+local function hash(a, b)
+	local n = math.sin(a * 127.1 + b * 311.7) * 43758.5453
+	return n - math.floor(n)
+end
+local function surface(cands, x, z)
+	local H, mat
+	for _, s in ipairs(cands) do
+		if s.mat ~= "Air" then
+			local h = heightOf(s, x, z)
+			if h and (not H or h > H) then
+				H, mat = h, s.mat
 			end
 		end
 	end
-	local y0 = GROUND_BOTTOM
-	local y1 = math.ceil(yTop / 4) * 4 + 4
-	local nx, ny, nz = (x1 - x0) / 4, (y1 - y0) / 4, (z1 - z0) / 4
-	if nx < 1 or nz < 1 then
+	if H then
+		for _, s in ipairs(cands) do
+			if s.mat == "Air" and heightOf(s, x, z) then
+				H = math.min(H, s.bottom)
+			end
+		end
+	end
+	return H, mat
+end
+local GROUND_COLOR = { Grass = C.moss, LeafyGrass = C.sage, Ground = C.earth }
+local function shade(color, a, b)
+	local k = 0.94 + hash(a, b) * 0.1
+	return Color3.new(math.min(color.R * k, 1), math.min(color.G * k, 1), math.min(color.B * k, 1))
+end
+local function tri(a, b, c, color, parent)
+	local ab, ac, bc = b - a, c - a, c - b
+	local abd, acd, bcd = ab:Dot(ab), ac:Dot(ac), bc:Dot(bc)
+	if abd > acd and abd > bcd then
+		c, a = a, c
+	elseif acd > bcd and acd > abd then
+		a, b = b, a
+	end
+	ab, ac, bc = b - a, c - a, c - b
+	local cr = ac:Cross(ab)
+	if cr.Magnitude < 0.01 then
 		return
 	end
-	local AIR, GROUND = Enum.Material.Air, Enum.Material.Ground
-	local mats, occs = table.create(nx), table.create(nx)
-	for i = 1, nx do
-		local mi, oi = table.create(ny), table.create(ny)
-		for j = 1, ny do
-			mi[j] = table.create(nz, AIR)
-			oi[j] = table.create(nz, 0)
+	local right = cr.Unit
+	local up = bc:Cross(right).Unit
+	local back = bc.Unit
+	local height = math.abs(ab:Dot(up))
+	local T = 2
+	local down = if right.Y < 0 then right else -right
+	for k = 1, 2 do
+		local depth = math.abs((if k == 1 then ab else ac):Dot(back))
+		if height > 0.05 and depth > 0.05 then
+			local mid = (if k == 1 then (a + b) / 2 else (a + c) / 2) + down * (T / 2)
+			local r, bk = if k == 1 then right else -right, if k == 1 then back else -back
+			part({ Class = "WedgePart", Name = "Facet", Size = Vector3.new(T, height, depth), CFrame = CFrame.fromMatrix(mid, r, up, bk), Color = color, Material = Enum.Material.SmoothPlastic, Parent = parent })
 		end
-		mats[i], occs[i] = mi, oi
-		local x = x0 + i * 4 - 2
-		for k = 1, nz do
-			local z = z0 + k * 4 - 2
-			local H, top
-			for _, s in ipairs(cands) do
-				local h = heightOf(s, x, z)
-				if h and (not H or h > H) then
-					H, top = h, s.mat
-				end
-			end
-			if H and H > y0 + 2 then
-				local L = math.ceil((H - 6 - y0) / 4)
-				local topMat = Enum.Material[top]
-				for j = 1, math.min(ny, L + 1) do
-					local c = y0 + 4 * (j - 1) + 2
-					mi[j][k] = if H - c <= 6 then topMat else GROUND
-					oi[j][k] = if j - 1 < L then 1 else math.clamp((H - c) / 4, 0.05, 1)
-				end
+	end
+end
+local function drawChunk(cx, cz, holder)
+	local name = "G" .. cx .. "_" .. cz
+	local old = holder:FindFirstChild(name)
+	if old then
+		old:Destroy()
+	end
+	local x0, z0 = cx * CHUNK, cz * CHUNK
+	local cands = {}
+	for _, s in ipairs(allShapes()) do
+		if s.lo.X <= x0 + CHUNK + 1 and s.hi.X >= x0 - 1 and s.lo.Y <= z0 + CHUNK + 1 and s.hi.Y >= z0 - 1 then
+			table.insert(cands, s)
+		end
+	end
+	if #cands == 0 then
+		return
+	end
+	local G = gridOf(cx, cz)
+	local n = CHUNK // G
+	local V = {}
+	local any = false
+	for i = 0, n do
+		V[i] = {}
+		for j = 0, n do
+			local x, z = x0 + i * G, z0 + j * G
+			local H, mat = surface(cands, x, z)
+			V[i][j] = { x = x, z = z, y = H or GOO_FLOOR, has = H ~= nil, mat = mat }
+			any = any or H ~= nil
+		end
+	end
+	if not any then
+		return
+	end
+	local function fix(G2, get)
+		local step = G2 // G
+		if step <= 1 then
+			return
+		end
+		for k = 1, n - 1 do
+			local r = k % step
+			if r ~= 0 then
+				local v, p, q = get(k), get(k - r), get(k - r + step)
+				v.y = p.y + (q.y - p.y) * r / step
+				v.has = p.has or q.has
+				v.mat = v.mat or p.mat or q.mat
 			end
 		end
 	end
-	Terrain:WriteVoxels(Region3.new(Vector3.new(x0, y0, z0), Vector3.new(x1, y1, z1)), 4, mats, occs)
-	for _, s in ipairs(carve) do
-		terrainOp(s.p, "Air")
+	fix(gridOf(cx - 1, cz), function(k) return V[0][k] end)
+	fix(gridOf(cx + 1, cz), function(k) return V[n][k] end)
+	fix(gridOf(cx, cz - 1), function(k) return V[k][0] end)
+	fix(gridOf(cx, cz + 1), function(k) return V[k][n] end)
+	local function flat(i, j)
+		local a, b, c, d = V[i][j], V[i + 1][j], V[i][j + 1], V[i + 1][j + 1]
+		return a.has and b.has and c.has and d.has and math.abs(a.y - b.y) < 0.01 and math.abs(a.y - c.y) < 0.01 and math.abs(a.y - d.y) < 0.01 and a.mat == b.mat and a.mat == c.mat and a.mat == d.mat
 	end
+	local F = {}
+	for i = 0, n - 1 do
+		F[i] = {}
+		for j = 0, n - 1 do
+			F[i][j] = flat(i, j)
+		end
+	end
+	for i = 1, n - 1 do
+		for j = 1, n - 1 do
+			if not (F[i - 1][j - 1] or F[i][j - 1] or F[i - 1][j] or F[i][j]) then
+				local v = V[i][j]
+				local gx, gz = (x0 + i * G) / G, (z0 + j * G) / G
+				local x = v.x + (hash(gx, gz) - 0.5) * G * 0.4
+				local z = v.z + (hash(gz + 7, gx + 3) - 0.5) * G * 0.4
+				local H, mat = surface(cands, x, z)
+				v.x, v.z, v.y, v.has, v.mat = x, z, H or GOO_FLOOR, H ~= nil, mat
+			end
+		end
+	end
+	local m = folder(name, holder)
+	for j = 0, n - 1 do
+		local i = 0
+		while i < n do
+			if F[i][j] then
+				local i1 = i
+				while i1 + 1 < n and F[i1 + 1][j] and V[i1 + 1][j].y == V[i][j].y and V[i1 + 1][j].mat == V[i][j].mat do
+					i1 += 1
+				end
+				local v = V[i][j]
+				local len = (i1 - i + 1) * G
+				part({ Name = "Flat", Size = Vector3.new(len, 3, G), CFrame = CFrame.new(x0 + i * G + len / 2, v.y - 1.5, z0 + (j + 0.5) * G), Color = shade(GROUND_COLOR[v.mat] or C.moss, x0 + i, z0 + j), Material = Enum.Material.SmoothPlastic, Parent = m })
+				i = i1 + 1
+			else
+				local a, b, c, d = V[i][j], V[i + 1][j], V[i][j + 1], V[i + 1][j + 1]
+				if a.has or b.has or c.has or d.has then
+					local P = function(v)
+						return Vector3.new(v.x, v.y, v.z)
+					end
+					local tris = if hash(x0 + i, z0 + j) < 0.5 then { { a, b, d }, { a, d, c } } else { { a, b, c }, { b, d, c } }
+					for t, q in ipairs(tris) do
+						if q[1].has or q[2].has or q[3].has then
+							local pa, pb, pc = P(q[1]), P(q[2]), P(q[3])
+							local nrm = (pb - pa):Cross(pc - pa)
+							local ny = if nrm.Magnitude > 0 then math.abs(nrm.Unit.Y) else 1
+							local top = q[1]
+							for _, v in ipairs(q) do
+								if v.has and (not top.has or v.y > top.y) then
+									top = v
+								end
+							end
+							local grass = GROUND_COLOR[top.mat] or C.moss
+							local col = if ny > 0.85 then grass elseif ny > 0.55 then grass:Lerp(C.earth, 0.55) else C.earth:Lerp(C.rock, 0.35)
+							tri(pa, pb, pc, shade(col, x0 + i * 3 + t, z0 + j), m)
+						end
+					end
+				end
+				i += 1
+			end
+		end
+	end
+end
+local function flushGround()
+	if not next(dirty) then
+		return
+	end
+	local holder = root:FindFirstChild("Ground") or folder("Ground", root)
+	local k = 0
+	for _, c in pairs(dirty) do
+		drawChunk(c[1], c[2], holder)
+		k += 1
+		if k % 3 == 0 then
+			task.wait()
+		end
+	end
+	dirty = {}
 end
 local function groundShape(kind, cf, dims, mat, parent)
 	allShapes()
@@ -502,30 +641,19 @@ local function groundShape(kind, cf, dims, mat, parent)
 	end
 	local s = shapeInfo(p)
 	table.insert(shapes, s)
-	rasterize(s.lo, s.hi, s.top)
+	markDirty(s.lo, s.hi)
 	return p
 end
 clearGround = function(model)
-	local gone, keep = {}, {}
+	local keep = {}
 	for _, s in ipairs(allShapes()) do
 		if s.p:IsDescendantOf(model) then
-			table.insert(gone, s)
+			markDirty(s.lo, s.hi)
 		else
 			table.insert(keep, s)
 		end
 	end
-	if #gone == 0 then
-		return
-	end
 	shapes = keep
-	for i, s in ipairs(gone) do
-		if s.mat ~= "Air" then
-			rasterize(s.lo, s.hi, s.top)
-		end
-		if i % 20 == 0 then
-			task.wait()
-		end
-	end
 end
 -- Where the ground is, flat (for keeping trees off it).
 local function groundList()
@@ -977,6 +1105,10 @@ function M.crossing()
 	end
 	checkpoint("Mossy Crossing", Vector3.new(14, CLEARING_TOP, 18), f)
 	giantTree(-14, -18, 9, 70, 46, f, { leaf = C.moss, puffs = true, name = "CrossingTree" })
+	-- Capsule 9 (Peekaboo, the Peeper's): in a hollow log at the knoll's edge.
+	local logP = Vector3.new(22, CLEARING_TOP, -26)
+	put("DD/Log", logP, { parent = f, scale = 1.4, yaw = 60, collide = true, name = "HollowLog" })
+	capsule(9, logP + Vector3.new(0, 0.5, 0))
 	for _, t in ipairs({ { 20, 28, "DD/BirchTree1" }, { -22, 26, "DD/RoundTree" }, { 29, -18, "DD/BushyTree" } }) do
 		put(t[3], Vector3.new(t[1], CLEARING_TOP, t[2]), { parent = f, scale = 0.9, sink = 0.6 })
 	end
@@ -1033,11 +1165,6 @@ function M.vaultClearing()
 		light(rune, C.crystal, 10, 0.5)
 	end
 
-	-- Capsule 9 (Peekaboo, the Peeper's hiding place later): inside a hollow log.
-	local logP = V + Vector3.new(-14, 0, 34)
-	put("DD/Log", logP, { parent = f, scale = 1.4, yaw = 60, collide = true })
-	capsule(9, logP + Vector3.new(0, 0.5, 0))
-	put("DD/Bush1", logP + Vector3.new(6, 0, 7), { parent = f, collide = false, scale = 1.2 })
 
 	-- Glowing mushrooms, ferns, fireflies and low mist.
 	for k = 1, 14 do
@@ -1187,8 +1314,9 @@ function M.roots()
 	-- A dark hollow behind the door, so it reads as a way into the hill.
 	part({ Name = "Hollow", Size = Vector3.new(8, 10, 8), CFrame = CFrame.lookAt(doorBase - face * 4 + Vector3.new(0, 5, 0), doorBase + Vector3.new(0, 5, 0)), Color = C.dark, Parent = hill })
 	part({ Name = "Lintel", Size = Vector3.new(10, 2.5, 3), CFrame = CFrame.lookAt(doorBase + Vector3.new(0, 10, 0) + face * 0.5, doorBase + Vector3.new(0, 10, 0) + face * 2), Color = C.bark, Parent = hill })
-	-- A notch dug into the hill for the door.
-	groundShape("Block", CFrame.lookAt(doorBase + Vector3.new(0, 6, 0) - face, doorBase + Vector3.new(0, 6, 0) + face), { size = Vector3.new(8, 10, 8) }, "Air", hill)
+	-- A flat bay dug into the hill in front of the door (wide enough that the
+	-- low-poly ground has whole cells in it, so the doorstep is flat).
+	groundShape("Block", CFrame.lookAt(doorBase + Vector3.new(0, 5, 0) + face * 4, doorBase + Vector3.new(0, 5, 0) + face * 5), { size = Vector3.new(14, 10, 20) }, "Air", hill)
 	woodDoor(doorBase + face * 0.3, face, hill)
 	doorPad(CFrame.lookAt(doorBase + face * 1.8 + Vector3.new(0, 4, 0), doorBase + face * 4 + Vector3.new(0, 4, 0)), Vector3.new(6, 8, 3), "TunnelIn", hill)
 	arrival("TunnelOut", doorBase + face * 10, doorBase + face * 20)
@@ -2015,39 +2143,31 @@ end
 
 function M.challenges()
 	setup(false)
-	-- The Peeper's three hiding spots in the Vault Clearing, each behind a bush.
-	-- The last is by the hollow log, where it puts capsule 9 back.
-	local V = Vector3.new(VAULT.x, VAULT.top, VAULT.z)
-	local glade = root:FindFirstChild("Vault Clearing") or root
-	local old = glade:FindFirstChild("PeeperBushes")
-	if old then
-		old:Destroy()
-	end
-	local bushes = folder("PeeperBushes", glade)
-	local gate = Vector3.new(200, VAULT.top, VAULT.z)
-	for i, off in ipairs({ Vector3.new(-36, 0, -26), Vector3.new(36, 0, -10), Vector3.new(-20, 0, 44) }) do
-		local p = V + off
-		-- Stand on whatever ground is there.
-		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0))
-		if hit then
-			p = Vector3.new(p.X, hit.Position.Y, p.Z)
+	-- The Peeper's three hiding spots round the Mossy Crossing, each behind a
+	-- bush. The last is by the hollow log, where it puts capsule 9 back.
+	local X = Vector3.new(0, CLEARING_TOP, 0)
+	local knoll = root:FindFirstChild("Mossy Crossing") or root
+	for _, a in ipairs({ root:FindFirstChild("Vault Clearing"), knoll }) do
+		local old = a and a:FindFirstChild("PeeperBushes")
+		if old then
+			old:Destroy()
 		end
+	end
+	local bushes = folder("PeeperBushes", knoll)
+	local function ground(p)
+		local hit = workspace:Raycast(Vector3.new(p.X, CLEARING_TOP + 8, p.Z), Vector3.new(0, -30, 0))
+		return if hit then Vector3.new(p.X, hit.Position.Y, p.Z) else p
+	end
+	for i, off in ipairs({ Vector3.new(-26, 0, 14), Vector3.new(28, 0, -4), Vector3.new(16, 0, -20) }) do
+		local p = ground(X + off)
 		marker("PeeperSpot" .. i, CFrame.new(p + Vector3.new(0, 2, 0)))
-		-- A bush on the side you come from, so the Peeper is half hidden.
-		local from = if i == 1 then gate else V
-		local toward = Vector3.new(from.X - p.X, 0, from.Z - p.Z).Unit
+		-- A bush on the side facing the middle, so the Peeper is half hidden.
+		local toward = Vector3.new(X.X - p.X, 0, X.Z - p.Z).Unit
 		put(if i == 2 then "DD/Bush1" else "DD/Bush2", p + toward * 3, { parent = bushes, collide = false, scale = 1.1, name = "PeeperBush" })
 	end
-	-- Where the Peeper waits before hide-and-seek: out in the open, beside the
-	-- path in from the gate, so you see it as you arrive.
-	do
-		local p = V + Vector3.new(-36, 0, -4)
-		local hit = workspace:Raycast(p + Vector3.new(0, 6, 0), Vector3.new(0, -30, 0))
-		if hit then
-			p = Vector3.new(p.X, hit.Position.Y, p.Z)
-		end
-		marker("PeeperHome", CFrame.new(p + Vector3.new(0, 2, 0)))
-	end
+	-- Where the Peeper waits before hide-and-seek: out in the open near where
+	-- the path from the Landing Ledge comes in, so you see it as you arrive.
+	marker("PeeperHome", CFrame.new(ground(X + Vector3.new(-8, 0, 28)) + Vector3.new(0, 2, 0)))
 end
 
 ---------------------------------------------------------------------------
@@ -2158,7 +2278,7 @@ function M.enclose()
 	setup(false)
 	local f = area("Enclosure")
 	-- How far out the forest reaches in each direction (24 sectors of 15°).
-	local skip = { ["Forest Edge"] = true, ["Deep Forest"] = true, Goo = true, Ambience = true, ["Secret Interiors"] = true, Markers = true, Enclosure = true }
+	local skip = { ["Forest Edge"] = true, ["Deep Forest"] = true, Goo = true, Ambience = true, ["Secret Interiors"] = true, Markers = true, Enclosure = true, Ground = true }
 	local reach = {}
 	for k = 0, 23 do
 		reach[k] = 250
@@ -2257,10 +2377,6 @@ function M.enclose()
 end
 
 function M.lighting()
-	Terrain.Decoration = false
-	Terrain:SetMaterialColor(Enum.Material.Grass, C.moss)
-	Terrain:SetMaterialColor(Enum.Material.LeafyGrass, C.sage)
-	Terrain:SetMaterialColor(Enum.Material.Ground, C.earth)
 	Lighting.ClockTime = 16.8
 	Lighting.Brightness = 1.7
 	Lighting.Ambient = rgb(118, 110, 124)
@@ -2360,6 +2476,29 @@ function M.build()
 		end
 	end
 	return string.format("Built the forest: %d parts in %.1f s", n, os.clock() - t)
+end
+
+-- Redraw the whole low-poly ground (after moving GroundShape parts by hand).
+function M.redrawGround()
+	setup(false)
+	local old = root:FindFirstChild("Ground")
+	if old then
+		old:Destroy()
+	end
+	for _, s in ipairs(allShapes()) do
+		markDirty(s.lo, s.hi)
+	end
+end
+
+-- Every builder function redraws the ground it changed when it finishes.
+for name, fn in pairs(M) do
+	if type(fn) == "function" and name ~= "checkpoint" then
+		M[name] = function(...)
+			local r = table.pack(fn(...))
+			flushGround()
+			return table.unpack(r, 1, r.n)
+		end
+	end
 end
 
 return M

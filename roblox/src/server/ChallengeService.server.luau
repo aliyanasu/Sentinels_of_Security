@@ -7,7 +7,7 @@
 	                              Mushroom Shelf. Talk to them, pick a Glowberry from
 	                              the glowberry patch on The Canopy, bring it back and
 	                              talk to them again: they trade.
-	  The Peeper (capsule 9)      The Peeper waits in the Vault Clearing with the
+	  The Peeper (capsule 9)      The Peeper waits on the Mossy Crossing with the
 	                              capsule. Talk to it and it starts hide-and-seek:
 	                              find it at three hiding spots (press F when you do),
 	                              then it puts the capsule back in the log.
@@ -392,7 +392,7 @@ local function spotFrame(i: number): CFrame
 	return CFrame.lookAt(at, Vector3.new(look.X, at.Y, look.Z))
 end
 
--- Before the game the Peeper sits out in the open, on the path into the glade.
+-- Before the game the Peeper sits out in the open on the Mossy Crossing.
 local homePos = markerPos("PeeperHome")
 local function homeFrame(): CFrame
 	local p = homePos or spots[1]
@@ -438,7 +438,7 @@ local function talkPeeper(player: Player)
 			s.peeperStep = 1
 			moveCreature(p, spotFrame(1), 0.9)
 			peeperPrompt("Found you!")
-			note(pl, "The Peeper is hiding! Look behind the bushes in the Vault Clearing.")
+			note(pl, "The Peeper is hiding! Look behind the bushes round the Mossy Crossing.")
 		end)
 	elseif step == 1 or step == 2 then
 		s.peeperBusy = true
