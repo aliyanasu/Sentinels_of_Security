@@ -33,6 +33,7 @@ PlanetInfo.ZONES = {
 	rock = "Inside the Cliff",
 	hollow = "Inside the Hollow Tree",
 	tunnels = "The Burrow",
+	shroomHop = "Shroom Hop",
 }
 
 export type CapsuleInfo = { name: string, zone: string }
@@ -42,12 +43,12 @@ PlanetInfo.CAPSULES = {
 	{ name = "Spring Capsule", zone = "roots" },
 	{ name = "Lantern Capsule", zone = "lanternWalk" },
 	{ name = "Fuzzling Capsule", zone = "mushroom" },
-	{ name = "Crystal Capsule", zone = "rock" },
+	{ name = "Ledge Capsule", zone = "cliffside" },
 	{ name = "Hollow Capsule", zone = "hollow" },
 	{ name = "Echo Capsule", zone = "tunnels" },
 	{ name = "Breezy Capsule", zone = "cliffside" },
 	{ name = "Peekaboo Capsule", zone = "clearing" },
-	{ name = "Crown Capsule", zone = "canopy" },
+	{ name = "Shroom Capsule", zone = "shroomHop" },
 } :: { CapsuleInfo }
 
 PlanetInfo.CAPSULES_TOTAL = #PlanetInfo.CAPSULES

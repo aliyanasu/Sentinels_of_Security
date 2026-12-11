@@ -10,9 +10,9 @@
 	               a 3-2-1 count, race it to the top terrace. Win and capsule 8
 	               appears on the finish. The first win also gives you the Breeze
 	               Lift there (ForestHUD makes it on your client)
-	  EchoStones   in the Burrow: step on the hum stone, then on the stones in the
-	               order they light up, three rounds. Win and capsule 7 appears in
-	               the middle of the ring
+	  EchoStones   in the Burrow: step on the hum stone in the middle, then on the
+	               coloured stones in the order they light up and sing, three rounds.
+	               Win and capsule 7 appears over the hum stone
 
 	Each one gives an achievement the first time; the race also keeps your best
 	time. Both are player attributes for now ("Side_<id>" = true and
@@ -165,7 +165,7 @@ local function award(player: Player, c: Course, time: number?)
 	if cap and not Gate.isOpen(player, cap) then
 		Gate.open(player, cap)
 		task.delay(2.5, function()
-			note(player, if c.id == "BreezeRace" then "A Data Capsule appeared on the finish!" else "A Data Capsule appeared in the middle of the stones!")
+			note(player, if c.id == "BreezeRace" then "A Data Capsule appeared on the finish!" else "A Data Capsule appeared over the hum stone!")
 		end)
 	end
 end
@@ -406,9 +406,13 @@ end
 local STONE_DIM = Color3.fromRGB(92, 104, 112)
 local STONE_LIT = Color3.fromRGB(170, 220, 226)
 local ROUNDS = { 3, 4, 5 }
+-- Each stone sings its own note (a pentatonic scale: C D E G A).
+local NOTES = { 1, 1.122, 1.26, 1.498, 1.682 }
 
 local function lightStone(stone: BasePart, on: boolean)
-	stone.Color = if on then STONE_LIT else STONE_DIM
+	local lit = stone:GetAttribute("Lit")
+	local dim = stone:GetAttribute("Dim")
+	stone.Color = if on then (if typeof(lit) == "Color3" then lit else STONE_LIT) else (if typeof(dim) == "Color3" then dim else STONE_DIM)
 	stone.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	local g = stone:FindFirstChild("Glow") :: PointLight?
 	if g then
@@ -439,7 +443,7 @@ local function showSequence(e: Echo, c: Course)
 		end
 		local st = c.stones[i]
 		lightStone(st, true)
-		hum(st, 0.7 + i * 0.12)
+		hum(st, NOTES[i] or 1)
 		task.wait(0.55)
 		lightStone(st, false)
 		task.wait(0.2)
@@ -511,7 +515,7 @@ local function checkEcho(player: Player, s: PState, pos: Vector3)
 	local st = c.stones[on]
 	if on == e.seq[e.step] then
 		lightStone(st, true)
-		hum(st, 0.7 + on * 0.12)
+		hum(st, NOTES[on] or 1)
 		task.delay(0.4, lightStone, st, false)
 		e.step += 1
 		if e.step > #e.seq then

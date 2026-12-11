@@ -264,12 +264,17 @@ end
 ---------------------------------------------------------------------------
 
 local root, markersF
+local shapes -- the ground shapes, read from the place once per run
 
 local function setup(fresh)
 	root = workspace:FindFirstChild("SoSPlanet")
-	if fresh and root then
-		root:Destroy()
-		root = nil
+	if fresh then
+		workspace.Terrain:Clear()
+		shapes = nil
+		if root then
+			root:Destroy()
+			root = nil
+		end
 	end
 	if not root then
 		root = Instance.new("Model")
@@ -284,9 +289,11 @@ local function setup(fresh)
 end
 
 -- An area's model, emptied first so one area can be rebuilt on its own.
+local clearGround -- defined with the ground below
 local function area(name)
 	local old = root:FindFirstChild(name)
 	if old then
+		clearGround(old)
 		old:Destroy()
 	end
 	return folder(name, root)
@@ -328,19 +335,239 @@ end
 -- Building blocks
 ---------------------------------------------------------------------------
 
--- A grassy rock island (the forest-tile chunk), its top at `top`.
-local TILE_W
-local function island(x, z, top, width, parent, grass, yaw)
-	TILE_W = TILE_W or widthOf("ForestTiles/Model")
-	local c = put("ForestTiles/Model", Vector3.new(x, 0, z), {
-		scale = width / TILE_W,
-		top = top,
-		parent = parent,
-		tint = { Grass = grass or C.sage, Stone = C.earth },
-		yaw = yaw,
-		name = "Island",
-	})
-	return c
+-- The ground is smooth terrain, one solid piece, not stacked tiles. Each fill
+-- is recorded by an invisible "GroundShape" part in its area (attributes Kind,
+-- Fill, Mat and its size). The terrain is drawn as one height map: each 4-stud
+-- column takes the highest shape over it, with the top voxel part-filled so
+-- the grass sits at the right height. An area can be rebuilt without leaving
+-- its old ground behind, and the forest fill can see where the ground is.
+local Terrain = workspace.Terrain
+local GROUND_BOTTOM = -12
+local function groundMat(color)
+	if color == C.sage then
+		return "LeafyGrass"
+	elseif color == C.earth then
+		return "Ground"
+	end
+	return "Grass"
+end
+local function terrainOp(shape, mat)
+	local kind = shape:GetAttribute("Kind")
+	local m = Enum.Material[mat or shape:GetAttribute("Mat")]
+	local cf = shape:GetAttribute("Fill")
+	if kind == "Cylinder" then
+		Terrain:FillCylinder(cf, shape:GetAttribute("Height"), shape:GetAttribute("Radius"), m)
+	elseif kind == "Ball" then
+		Terrain:FillBall(cf.Position, shape:GetAttribute("Radius"), m)
+	else
+		Terrain:FillBlock(cf, shape:GetAttribute("BlockSize"), m)
+	end
+end
+local function shapeInfo(p)
+	local kind, cf = p:GetAttribute("Kind"), p:GetAttribute("Fill")
+	local s = { p = p, kind = kind, cf = cf, mat = p:GetAttribute("Mat") }
+	if kind == "Cylinder" or kind == "Ball" then
+		s.r = p:GetAttribute("Radius")
+		s.top = if kind == "Ball" then cf.Y + s.r else cf.Y + p:GetAttribute("Height") / 2
+		s.lo = Vector2.new(cf.X - s.r, cf.Z - s.r)
+		s.hi = Vector2.new(cf.X + s.r, cf.Z + s.r)
+	else
+		s.size = p:GetAttribute("BlockSize")
+		local h = s.size / 2
+		local mn, mx = Vector3.one * math.huge, -Vector3.one * math.huge
+		for sx = -1, 1, 2 do
+			for sy = -1, 1, 2 do
+				for sz = -1, 1, 2 do
+					local w = cf:PointToWorldSpace(Vector3.new(h.X * sx, h.Y * sy, h.Z * sz))
+					mn = mn:Min(w)
+					mx = mx:Max(w)
+				end
+			end
+		end
+		s.lo = Vector2.new(mn.X, mn.Z)
+		s.hi = Vector2.new(mx.X, mx.Z)
+		s.top = mx.Y
+		s.n = cf.UpVector
+		s.p0 = cf:PointToWorldSpace(Vector3.new(0, h.Y, 0))
+	end
+	return s
+end
+local function allShapes()
+	if not shapes then
+		shapes = {}
+		for _, d in ipairs(root:GetDescendants()) do
+			if d.Name == "GroundShape" then
+				table.insert(shapes, shapeInfo(d))
+			end
+		end
+	end
+	return shapes
+end
+local function heightOf(s, x, z)
+	if s.kind == "Block" then
+		local n = s.n
+		if math.abs(n.Y) > 0.3 then
+			local y = s.p0.Y - (n.X * (x - s.p0.X) + n.Z * (z - s.p0.Z)) / n.Y
+			local l = s.cf:PointToObjectSpace(Vector3.new(x, y, z))
+			if math.abs(l.X) <= s.size.X / 2 and math.abs(l.Z) <= s.size.Z / 2 then
+				return y
+			end
+		end
+		return nil
+	end
+	local dx, dz = x - s.cf.X, z - s.cf.Z
+	local d2 = dx * dx + dz * dz
+	if d2 <= s.r * s.r then
+		return if s.kind == "Ball" then s.cf.Y + math.sqrt(s.r * s.r - d2) else s.top
+	end
+	return nil
+end
+local function rasterize(lo, hi, yTop)
+	local x0, z0 = math.floor(lo.X / 4) * 4, math.floor(lo.Y / 4) * 4
+	local x1, z1 = math.ceil(hi.X / 4) * 4, math.ceil(hi.Y / 4) * 4
+	local cands, carve = {}, {}
+	for _, s in ipairs(allShapes()) do
+		if s.lo.X <= x1 and s.hi.X >= x0 and s.lo.Y <= z1 and s.hi.Y >= z0 then
+			if s.mat == "Air" then
+				table.insert(carve, s)
+			else
+				table.insert(cands, s)
+				yTop = math.max(yTop, s.top)
+			end
+		end
+	end
+	local y0 = GROUND_BOTTOM
+	local y1 = math.ceil(yTop / 4) * 4 + 4
+	local nx, ny, nz = (x1 - x0) / 4, (y1 - y0) / 4, (z1 - z0) / 4
+	if nx < 1 or nz < 1 then
+		return
+	end
+	local AIR, GROUND = Enum.Material.Air, Enum.Material.Ground
+	local mats, occs = table.create(nx), table.create(nx)
+	for i = 1, nx do
+		local mi, oi = table.create(ny), table.create(ny)
+		for j = 1, ny do
+			mi[j] = table.create(nz, AIR)
+			oi[j] = table.create(nz, 0)
+		end
+		mats[i], occs[i] = mi, oi
+		local x = x0 + i * 4 - 2
+		for k = 1, nz do
+			local z = z0 + k * 4 - 2
+			local H, top
+			for _, s in ipairs(cands) do
+				local h = heightOf(s, x, z)
+				if h and (not H or h > H) then
+					H, top = h, s.mat
+				end
+			end
+			if H and H > y0 + 2 then
+				local L = math.ceil((H - 6 - y0) / 4)
+				local topMat = Enum.Material[top]
+				for j = 1, math.min(ny, L + 1) do
+					local c = y0 + 4 * (j - 1) + 2
+					mi[j][k] = if H - c <= 6 then topMat else GROUND
+					oi[j][k] = if j - 1 < L then 1 else math.clamp((H - c) / 4, 0.05, 1)
+				end
+			end
+		end
+	end
+	Terrain:WriteVoxels(Region3.new(Vector3.new(x0, y0, z0), Vector3.new(x1, y1, z1)), 4, mats, occs)
+	for _, s in ipairs(carve) do
+		terrainOp(s.p, "Air")
+	end
+end
+local function groundShape(kind, cf, dims, mat, parent)
+	allShapes()
+	local size, shape, at = nil, Enum.PartType.Block, cf
+	if kind == "Cylinder" then
+		size, shape, at = Vector3.new(dims.h, dims.r * 2, dims.r * 2), Enum.PartType.Cylinder, cf * CFrame.Angles(0, 0, math.rad(90))
+	elseif kind == "Ball" then
+		size, shape = Vector3.one * dims.r * 2, Enum.PartType.Ball
+	else
+		size = dims.size
+	end
+	local p = part({ Name = "GroundShape", Shape = shape, Size = size, CFrame = at, Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Parent = parent })
+	p:SetAttribute("Kind", kind)
+	p:SetAttribute("Fill", cf)
+	p:SetAttribute("Mat", mat)
+	if dims.h then
+		p:SetAttribute("Height", dims.h)
+	end
+	if dims.r then
+		p:SetAttribute("Radius", dims.r)
+	end
+	if dims.size then
+		p:SetAttribute("BlockSize", dims.size)
+	end
+	local s = shapeInfo(p)
+	table.insert(shapes, s)
+	rasterize(s.lo, s.hi, s.top)
+	return p
+end
+clearGround = function(model)
+	local gone, keep = {}, {}
+	for _, s in ipairs(allShapes()) do
+		if s.p:IsDescendantOf(model) then
+			table.insert(gone, s)
+		else
+			table.insert(keep, s)
+		end
+	end
+	if #gone == 0 then
+		return
+	end
+	shapes = keep
+	for i, s in ipairs(gone) do
+		if s.mat ~= "Air" then
+			rasterize(s.lo, s.hi, s.top)
+		end
+		if i % 20 == 0 then
+			task.wait()
+		end
+	end
+end
+-- Where the ground is, flat (for keeping trees off it).
+local function groundList()
+	local list = {}
+	for _, d in ipairs(root:GetDescendants()) do
+		if d.Name == "GroundShape" and d:GetAttribute("Mat") ~= "Air" then
+			local r = if d:GetAttribute("Kind") == "Block" then math.max(d.Size.X, d.Size.Z) / 2 else d:GetAttribute("Radius")
+			table.insert(list, { x = d.Position.X, z = d.Position.Z, r = r })
+		end
+	end
+	return list
+end
+local function groundIn(list, x, z, half)
+	for _, g in ipairs(list) do
+		local dx = math.max(math.abs(g.x - x) - half, 0)
+		local dz = math.max(math.abs(g.z - z) - half, 0)
+		if dx * dx + dz * dz < g.r * g.r then
+			return true
+		end
+	end
+	return false
+end
+
+-- A round island of ground over the goo, its grassy top at `top`.
+local function island(x, z, top, width, parent, grass)
+	local g = folder("Island", parent)
+	local r = width * 0.46
+	local mat = groundMat(grass)
+	if mat == "Ground" then
+		groundShape("Cylinder", CFrame.new(x, (top + GROUND_BOTTOM) / 2, z), { h = top - GROUND_BOTTOM, r = r }, "Ground", g)
+	else
+		groundShape("Cylinder", CFrame.new(x, (top - 3 + GROUND_BOTTOM) / 2, z), { h = top - 3 - GROUND_BOTTOM, r = r * 1.04 }, "Ground", g)
+		groundShape("Cylinder", CFrame.new(x, top - 2, z), { h = 4, r = r }, mat, g)
+	end
+	return g
+end
+
+-- A rounded hill of grass, its highest point at `top`.
+local function mound(x, z, top, r, parent, grass)
+	local g = folder("Mound", parent)
+	groundShape("Ball", CFrame.new(x, top - r, z), { r = r }, groundMat(grass), g)
+	return g
 end
 
 -- A stump standing in the goo, flat on top.
@@ -541,7 +768,7 @@ local function checkpoint(name, pos, parent)
 	local m = folder("Checkpoint_" .. name, parent)
 	-- Clear small decoration (no collision) off the spot so the altar stands out.
 	for _, ch in ipairs(parent:GetChildren()) do
-		if ch:IsA("Model") and ch ~= m and not ch.Name:find("^Checkpoint_") then
+		if ch:IsA("Model") and ch ~= m and not ch.Name:find("^Checkpoint_") and not ch:FindFirstChild("GroundShape") then
 			local p = ch:GetPivot().Position
 			if Vector3.new(p.X - pos.X, 0, p.Z - pos.Z).Magnitude < 8 and math.abs(p.Y - pos.Y) < 6 then
 				local solid = false
@@ -953,14 +1180,15 @@ function M.roots()
 	island(tr.X, tr.Z, 6, 30, f, C.moss)
 	local H = Vector3.new(tr.X + 20, 0, tr.Z - 8)
 	island(H.X, H.Z, 6, 34, hill, C.moss)
-	island(H.X + 2, H.Z - 2, 15, 30, hill, C.moss)
-	island(H.X + 4, H.Z - 3, 22, 20, hill, C.deep)
+	mound(H.X + 2, H.Z - 2, 20, 16, hill, C.moss)
 	local face = Vector3.new(tr.X - H.X, 0, tr.Z - H.Z).Unit
 	local right = Vector3.new(-face.Z, 0, face.X)
 	local doorBase = Vector3.new(H.X, 6, H.Z) + face * 12
 	-- A dark hollow behind the door, so it reads as a way into the hill.
 	part({ Name = "Hollow", Size = Vector3.new(8, 10, 8), CFrame = CFrame.lookAt(doorBase - face * 4 + Vector3.new(0, 5, 0), doorBase + Vector3.new(0, 5, 0)), Color = C.dark, Parent = hill })
 	part({ Name = "Lintel", Size = Vector3.new(10, 2.5, 3), CFrame = CFrame.lookAt(doorBase + Vector3.new(0, 10, 0) + face * 0.5, doorBase + Vector3.new(0, 10, 0) + face * 2), Color = C.bark, Parent = hill })
+	-- A notch dug into the hill for the door.
+	groundShape("Block", CFrame.lookAt(doorBase + Vector3.new(0, 6, 0) - face, doorBase + Vector3.new(0, 6, 0) + face), { size = Vector3.new(8, 10, 8) }, "Air", hill)
 	woodDoor(doorBase + face * 0.3, face, hill)
 	doorPad(CFrame.lookAt(doorBase + face * 1.8 + Vector3.new(0, 4, 0), doorBase + face * 4 + Vector3.new(0, 4, 0)), Vector3.new(6, 8, 3), "TunnelIn", hill)
 	arrival("TunnelOut", doorBase + face * 10, doorBase + face * 20)
@@ -974,7 +1202,7 @@ function M.roots()
 		local p = doorBase + right * side * 6 + Vector3.new(0, 7, 0) + face
 		mesh("DD/Log/Log", Vector3.new(3, 2.5, 12), CFrame.lookAt(p, p + Vector3.new(0, -1, 0) + face * 0.6 + right * side * 0.4), C.bark, hill, "Root")
 	end
-	put("DD/PineTree1", Vector3.new(H.X + 4, 22, H.Z - 3), { parent = hill, scale = 1.1, sink = 0.5 })
+	put("DD/PineTree1", Vector3.new(H.X + 2, 19.5, H.Z - 2), { parent = hill, scale = 1.1, sink = 0.5 })
 
 	for _, p in ipairs({ { 80, 150 }, { 130, 160 }, { 60, 120 }, { 160, 100 }, { 100, 100 } }) do
 		giantTree(p[1], p[2], rng:NextNumber(6, 9), rng:NextNumber(46, 62), rng:NextNumber(24, 34), f, { leaf = C.sage, canopySolid = false })
@@ -1310,25 +1538,48 @@ function M.hollowTree()
 			part({ Name = "Glowberry", Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), Position = bp + Vector3.new(math.cos(a) * 2.2, 2.2 + (b % 2), math.sin(a) * 2.2), Color = C.peach, Material = Enum.Material.Neon, CanCollide = false, Parent = can })
 		end
 	end
-	-- Capsule 10, the Crown: the highest lone branch, a slow-fall glide away.
-	local away = Vector3.new(-1, 0, -0.6).Unit
-	local cp = hc + away * 100
-	local crownTop = top - 14
-	giantTree(cp.X, cp.Z, 7, crownTop + 0.5, nil, can, { name = "CrownSpire", trunkColor = C.bark })
-	mesh("ForestTiles/Tree/TreeLeaves", Vector3.new(14, 4, 14), CFrame.new(cp.X, crownTop - 1.5, cp.Z), C.sage, can, "CrownBranch")
-	capsule(10, Vector3.new(cp.X, crownTop + 0.5, cp.Z))
-	hangingLantern(Vector3.new(cp.X + 3, crownTop + 14, cp.Z), crownTop + 6, can)
 end
 
 ---------------------------------------------------------------------------
 -- The Cliff Hollow: Cliffside's tallest buttress, part of the cliff that rises
 -- behind the terraces, and hollow inside. A wooden door at its foot leads in,
 -- where crystal ledges and moving stone platforms climb through the dark to a
--- door high on the far side, which opens onto a stone ledge along the cliff to
--- Cliffside's upper terraces. (The code still calls it "the Rock".)
+-- door high on the far side, which opens onto a stone ledge with capsule 5 and
+-- a one-way zipline down to Breezy. (The code still calls it "the Rock".)
 ---------------------------------------------------------------------------
 
 local ROCK = { x = -84, z = -160, r = 26, floor = 24, top = 92, sides = 16 }
+-- Where the zipline from the cliff lands: the first terrace, by Breezy.
+local ZIP_END = Vector3.new(-100, 24, -94)
+
+-- A one-way zipline: posts at both ends and a rope between. Walk into the
+-- top post (the invisible ZipStart, tag SoSZip, attributes From and To) and
+-- the Zipline client script carries you down the rope.
+local function zipline(from, to, parent)
+	local m = folder("Zipline", parent)
+	local a = from + Vector3.new(0, 10, 0)
+	local b = to + Vector3.new(0, 7, 0)
+	for _, p in ipairs({ { from, 11 }, { to, 8 } }) do
+		part({ Name = "Post", Size = Vector3.new(1.2, p[2], 1.2), CFrame = CFrame.new(p[1] + Vector3.new(0, p[2] / 2, 0)), Color = C.plankDark, Parent = m })
+		part({ Name = "Cap", Size = Vector3.new(2.4, 0.6, 2.4), CFrame = CFrame.new(p[1] + Vector3.new(0, p[2], 0)), Color = C.plankDark, Parent = m })
+	end
+	local len = (b - a).Magnitude
+	part({ Name = "Rope", Shape = Enum.PartType.Cylinder, Size = Vector3.new(len, 0.35, 0.35), CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0), Color = C.rope, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+	part({ Name = "Handle", Size = Vector3.new(2.4, 0.4, 0.4), CFrame = CFrame.lookAt(a - Vector3.new(0, 0.8, 0), b - Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, math.rad(90), 0), Color = C.lamp, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+	local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit
+	local pad = part({ Name = "ZipStart", Size = Vector3.new(7, 7, 7), CFrame = CFrame.lookAt(from + Vector3.new(0, 3.5, 0), from + flat * 3 + Vector3.new(0, 3.5, 0)), Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, Parent = m })
+	pad:SetAttribute("From", a)
+	pad:SetAttribute("To", b)
+	CollectionService:AddTag(pad, "SoSZip")
+	-- Note anything in the rope's way (the build prints it).
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { m, root:FindFirstChild("Goo"), root:FindFirstChild("Ambience") }
+	params.RespectCanCollide = true
+	local hit = workspace:Spherecast(a - Vector3.new(0, 3, 0), 1.5, (b - a), params)
+	m:SetAttribute("Blocked", if hit then hit.Instance:GetFullName() else "")
+	return m
+end
 
 function M.theRock()
 	setup(false)
@@ -1401,8 +1652,6 @@ function M.theRock()
 	y += 2
 	local ex = around(RI, exitA, IN - 4.5, y - 1)
 	part({ Name = "ExitLedge", Size = Vector3.new(14, 2, 9), CFrame = CFrame.lookAt(ex, Vector3.new(RI.X, ex.Y, RI.Z)), Color = C.rockTop, Parent = inside })
-	-- Capsule 5 waits on the last ledge, just before the door out.
-	capsule(5, ex + Vector3.new(-exitDir.Z, 0, exitDir.X) * 4.5 + Vector3.new(0, 1, 0))
 	local yOut = ROCK.floor + (y - RI.Y) -- the same height outside
 
 	-- The walls and roof inside, with a door each end.
@@ -1478,20 +1727,20 @@ function M.theRock()
 	local th = Vector3.new(RC.X, ROCK.floor - 1, RC.Z) + doorDir * (ROCK.r + 3)
 	part({ Name = "Threshold", Size = Vector3.new(8, 2, 8), CFrame = CFrame.lookAt(th, th + doorDir), Color = C.rockTop, Parent = f })
 	arrival("RockBack", step, step + doorDir * 10)
-	-- Outside the high door: a ledge (where you come out) and a stone ledge
-	-- along the cliff face on to the fifth terrace.
+	-- Outside the high door: a ledge where you come out, with capsule 5 on it
+	-- (you can see it glowing from the foot of Cliffside, but the only way up
+	-- is through the cliff), and a zipline back down to where Breezy waits.
 	local outP = Vector3.new(RC.X, yOut, RC.Z) + exitDir * (ROCK.r + 4)
-	part({ Name = "OutLedge", Size = Vector3.new(12, 2, 8), CFrame = CFrame.lookAt(outP - Vector3.new(0, 1, 0), outP - Vector3.new(0, 1, 0) + exitDir), Color = C.rockTop, Parent = f })
+	local side = Vector3.new(-exitDir.Z, 0, exitDir.X)
+	part({ Name = "OutLedge", Size = Vector3.new(16, 2, 14), CFrame = CFrame.lookAt(outP + exitDir * 2 - Vector3.new(0, 1, 0), outP + exitDir * 3 - Vector3.new(0, 1, 0)), Color = C.rockTop, Parent = f })
 	arrival("RockOut", outP + exitDir * 1.5, outP + exitDir * 10)
-	local t5 = Vector3.new(-140, 72, -168)
-	local toT5 = Vector3.new(t5.X - outP.X, 0, t5.Z - outP.Z)
-	local ledgeFrom = outP + toT5.Unit * 6
-	local ledgeTo = t5 - toT5.Unit * 10
-	local nLedge = math.max(2, math.ceil((ledgeTo - ledgeFrom).Magnitude / 9))
-	for i = 0, nLedge do
-		local p = ledgeFrom:Lerp(Vector3.new(ledgeTo.X, 72, ledgeTo.Z), i / nLedge)
-		pillar(p.X, p.Z, math.floor(math.min(yOut - 2, 72 + (1 - i / nLedge) * (yOut - 2 - 72))), 13, f)
-	end
+	-- The zipline starts at the ledge's edge on Breezy's side, so the rope
+	-- runs clear of the ledge; the capsule sits on the other side.
+	local lc = outP + exitDir * 2
+	local toEnd = Vector3.new(ZIP_END.X - lc.X, 0, ZIP_END.Z - lc.Z).Unit
+	local rim = 8 * math.abs(toEnd:Dot(side)) + 7 * math.abs(toEnd:Dot(exitDir))
+	capsule(5, lc - toEnd * 4 + exitDir * 2)
+	zipline(lc + toEnd * (rim - 1.5), ZIP_END, f)
 	hangingLantern(outP + Vector3.new(0, 14, 0) + exitDir * 3, yOut + 6, f)
 
 	-- The cliff around it. At its foot, stone ground joins the door to
@@ -1564,18 +1813,24 @@ local function bank(name, pts, width, parent)
 			table.insert(samples, a:Lerp(b, k / n))
 		end
 	end
+	-- One smooth ramp of ground: a column at each point and a sloping slab of
+	-- grass from each point to the next.
+	local g = folder("Ground", m)
 	for i, p in ipairs(samples) do
 		local w = width * rng:NextNumber(0.9, 1.15)
 		local top = math.floor(p.Y * 2 + 0.5) / 2
-		island(p.X, p.Z, top, w, m, if i % 3 == 0 then C.sage else C.moss)
-		local y, k = top - w * 0.23, 1
-		while y > GOO_TOP + 1 do
-			local lw = w * (1 + 0.2 * k)
-			island(p.X + rng:NextNumber(-3, 3), p.Z + rng:NextNumber(-3, 3), y, lw, m, C.earth)
-			y -= lw * 0.23
-			k += 1
+		groundShape("Cylinder", CFrame.new(p.X, (top - 3 + GROUND_BOTTOM) / 2, p.Z), { h = top - 3 - GROUND_BOTTOM, r = w * 0.5 }, "Ground", g)
+		groundShape("Cylinder", CFrame.new(p.X, top - 2, p.Z), { h = 4, r = w * 0.44 }, "Grass", g)
+		if i > 1 then
+			local q = samples[i - 1]
+			local A = Vector3.new(q.X, math.floor(q.Y * 2 + 0.5) / 2, q.Z)
+			local B = Vector3.new(p.X, top, p.Z)
+			local len = (B - A).Magnitude
+			if len > 0.5 then
+				groundShape("Block", CFrame.lookAt(A, B) * CFrame.new(0, -2, -len / 2), { size = Vector3.new(w * 0.82, 4, len + 2) }, "Grass", g)
+			end
 		end
-		if i % 4 == 0 then
+		if i % 6 == 0 then
 			task.wait()
 		end
 	end
@@ -1627,6 +1882,7 @@ function M.forestFill()
 	check.FilterType = Enum.RaycastFilterType.Exclude
 	check.FilterDescendantsInstances = { root:FindFirstChild("Goo"), root:FindFirstChild("Ambience"), markersF }
 	local placed = 0
+	local ground = groundList()
 	for gx = -270, 270, 30 do
 		for gz = -290, 250, 30 do
 			local x, z = gx + rng:NextNumber(-9, 9), gz + rng:NextNumber(-9, 9)
@@ -1636,7 +1892,7 @@ function M.forestFill()
 				local top = rng:NextNumber(58, 96)
 				local canW = rng:NextNumber(26, 40)
 				local col = workspace:GetPartBoundsInBox(CFrame.new(x, (GOO_TOP + 3 + top) / 2, z), Vector3.new(trunkW + 18, top - GOO_TOP - 3, trunkW + 18), check)
-				local crown = #col == 0 and workspace:GetPartBoundsInBox(CFrame.new(x, top - 4, z), Vector3.new(canW + 10, 24, canW + 10), check)
+				local crown = #col == 0 and not groundIn(ground, x, z, (trunkW + 18) / 2) and workspace:GetPartBoundsInBox(CFrame.new(x, top - 4, z), Vector3.new(canW + 10, 24, canW + 10), check)
 				if crown and #crown == 0 then
 					giantTree(x, z, trunkW, top, canW, f, { leaf = if placed % 3 == 0 then C.deep elseif placed % 3 == 1 then C.sage else C.moss, canopySolid = false })
 					placed += 1
@@ -1662,7 +1918,7 @@ function M.edge()
 		end
 	end
 	-- Mid-forest trunks standing in the goo between the areas.
-	local spots = { { -70, 90 }, { 60, 110 }, { -40, 130 }, { 100, -50 }, { 70, -160 }, { -200, 10 }, { -230, -60 }, { 40, -250 }, { -90, -250 }, { 240, -170 } }
+	local spots = { { -70, 90 }, { 60, 110 }, { -40, 130 }, { 100, -50 }, { 70, -160 }, { -200, 10 }, { -230, -60 }, { 40, -250 }, { -90, -250 } }
 	for _, s in ipairs(spots) do
 		giantTree(s[1], s[2], rng:NextNumber(8, 14), rng:NextNumber(60, 100), rng:NextNumber(30, 50), f, { leaf = C.sage, canopySolid = false })
 	end
@@ -1720,6 +1976,37 @@ function M.interiors()
 	-- Capsule 7 appears in the middle once the Echo Stones are won.
 	capsule(7, T0)
 	darkVolume(CFrame.new(T0 + Vector3.new(0, HIGH / 2, 0)), Vector3.new(RR * 2 + 6, HIGH + 6, RR * 2 + 6), bur)
+end
+
+---------------------------------------------------------------------------
+-- Shroom Hop (capsule 10): from the north edge of the Vault Clearing, a
+-- winding path of bouncy mushroom caps over the goo to one big mushroom with
+-- the capsule on top. Caps bounce you on landing; steer in the air to reach
+-- the next one.
+---------------------------------------------------------------------------
+
+function M.shroomHop()
+	setup(false)
+	local f = area("Shroom Hop")
+	local startP = Vector3.new(246, VAULT.top, -122)
+	stump(startP.X, startP.Z, VAULT.top, 12, f)
+	checkpoint("Shroom Hop", startP, f)
+	local caps = {
+		{ 238, 12, -137 }, { 226, 13, -148 }, { 220, 14, -163 }, { 226, 14, -178 },
+		{ 216, 15, -191 }, { 222, 15, -206 }, { 236, 16, -214 }, { 244, 16, -228 },
+	}
+	for i, c in ipairs(caps) do
+		local p = Vector3.new(c[1], c[2], c[3])
+		local h = p.Y - GOO_TOP + 4
+		mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(2.4, h, 2.4), CFrame.new(p.X, p.Y - 1.5 - h / 2, p.Z), C.cream, f, "Stem")
+		local cap = mesh("DD/Mushroom1/Cap", Vector3.new(9, 2.4, 9), CFrame.new(p.X, p.Y - 1.2, p.Z), if i % 2 == 0 then C.peach else C.lavender, f, "BouncyCap")
+		CollectionService:AddTag(cap, "SoSBouncy")
+	end
+	local e = Vector3.new(236, 20, -244)
+	local h = e.Y - GOO_TOP + 4
+	mesh("ForestTiles/Tree/TreeTrunk", Vector3.new(6, h, 6), CFrame.new(e.X, e.Y - 3 - h / 2, e.Z), C.cream, f, "Stem")
+	mesh("DD/Mushroom1/Cap", Vector3.new(22, 4, 22), CFrame.new(e.X, e.Y - 2, e.Z), C.peach, f, "BigCap")
+	capsule(10, e)
 end
 
 ---------------------------------------------------------------------------
@@ -1787,19 +2074,24 @@ function M.sideChallenges()
 		return m
 	end
 
-	-- Echo Stones: in the middle of the Burrow, five stones in a ring and a hum
-	-- stone by the door. Step on the hum stone, then on the stones in the order
-	-- they light up. Win and capsule 7 appears in the middle of the ring.
+	-- Echo Stones: in the middle of the Burrow, a glowing hum stone with five
+	-- coloured stones round it, each with its own note. Step on the hum stone,
+	-- then on the stones in the order they light up and sing. Win and capsule 7
+	-- appears over the hum stone.
 	do
 		local m = course("EchoStones")
 		local c = BURROW
-		local hp = c + Vector3.new(13, 0, 0)
-		local hs = part({ Name = "Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = CFrame.new(hp + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = m })
+		local hs = part({ Name = "Start", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, 5, 5), CFrame = CFrame.new(c + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.lamp, Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, Parent = m })
 		light(hs, C.lamp, 10, 0.5)
+		local colours = { rgb(240, 120, 120), rgb(245, 190, 95), rgb(140, 210, 120), rgb(110, 170, 240), rgb(190, 130, 230) }
 		for i = 1, 5 do
-			local p = around(c, (i - 1) / 5 * 2 * math.pi + 0.63, 8, c.Y)
-			local s = part({ Name = "Stone" .. i, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 6, 6), CFrame = CFrame.new(p + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = C.altarDim, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, Parent = m })
-			light(s, C.crystal, 9, 0).Name = "Glow"
+			local p = around(c, (i - 1) / 5 * 2 * math.pi + 0.63, 8.5, c.Y)
+			local lit = colours[i]
+			local dim = lit:Lerp(rgb(30, 30, 40), 0.55)
+			local st = part({ Name = "Stone" .. i, Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, 6, 6), CFrame = CFrame.new(p + Vector3.new(0, 0.25, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color = dim, Material = Enum.Material.SmoothPlastic, CanCollide = false, CanQuery = false, Parent = m })
+			st:SetAttribute("Lit", lit)
+			st:SetAttribute("Dim", dim)
+			light(st, lit, 9, 0).Name = "Glow"
 		end
 	end
 	task.wait()
@@ -1871,10 +2163,11 @@ function M.enclose()
 	for k = 0, 23 do
 		reach[k] = 250
 	end
+	local ground = groundList()
 	for _, a in ipairs(root:GetChildren()) do
 		if not skip[a.Name] then
 			for _, p in ipairs(a:GetDescendants()) do
-				if p:IsA("BasePart") and p.CanCollide then
+				if p:IsA("BasePart") and (p.CanCollide or p.Name == "GroundShape") then
 					local flat = Vector2.new(p.Position.X, p.Position.Z)
 					local r = flat.Magnitude + math.max(p.Size.X, p.Size.Z) / 2
 					if r < 700 then
@@ -1915,7 +2208,7 @@ function M.enclose()
 				local w = rng:NextNumber(100, 120)
 				local top = 26 + tier * 26 + rng:NextNumber(-4, 4)
 				local p = dir * (r0 + 40 + tier * 42)
-				island(p.X, p.Z, top, w, f, if tier % 2 == 0 then C.moss else C.deep)
+				mound(p.X, p.Z, top, w / 2, f, if tier % 2 == 0 then C.moss else C.sage)
 			end
 		end
 		-- A wall of tall trunks on top, their canopies reaching in overhead.
@@ -1947,7 +2240,7 @@ function M.enclose()
 			if free then
 				local trunkW = rng:NextNumber(9, 13)
 				local col = workspace:GetPartBoundsInBox(CFrame.new(x, 120, z), Vector3.new(trunkW + 14, 236, trunkW + 14), check)
-				if #col == 0 then
+				if #col == 0 and not groundIn(ground, x, z, (trunkW + 14) / 2) then
 					-- Crowns high enough (242+) that The Canopy and the top of
 					-- the Breeze Lift still see the sky.
 					giantTree(x, z, trunkW, rng:NextNumber(242, 262), rng:NextNumber(150, 190), f, { leaf = if placed % 2 == 0 then C.deep else C.sage, canopySolid = false, name = "TallTree" })
@@ -1964,6 +2257,10 @@ function M.enclose()
 end
 
 function M.lighting()
+	Terrain.Decoration = false
+	Terrain:SetMaterialColor(Enum.Material.Grass, C.moss)
+	Terrain:SetMaterialColor(Enum.Material.LeafyGrass, C.sage)
+	Terrain:SetMaterialColor(Enum.Material.Ground, C.earth)
 	Lighting.ClockTime = 16.8
 	Lighting.Brightness = 1.7
 	Lighting.Ambient = rgb(118, 110, 124)
@@ -2043,6 +2340,7 @@ function M.build()
 	task.wait()
 	M.edge()
 	M.interiors()
+	M.shroomHop()
 	M.challenges()
 	M.sideChallenges()
 	M.links()

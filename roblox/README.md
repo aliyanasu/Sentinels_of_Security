@@ -44,6 +44,7 @@ After that, each time you come back you only repeat steps 1, 2 and 4 (see [Every
 | `src/server/Dialogue.luau` | ModuleScript named **Dialogue** | ServerScriptService > Folder **SoSServer** |
 | `src/server/ChallengeService.server.luau` | **Script** named **ChallengeService** | ServerScriptService > Folder **SoSServer** |
 | `src/server/SideChallengeService.server.luau` | **Script** named **SideChallengeService** | ServerScriptService > Folder **SoSServer** |
+| `src/client/Zipline.client.luau` | **LocalScript** named **Zipline** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `src/client/DialogueUI.client.luau` | **LocalScript** named **DialogueUI** | StarterPlayer > StarterPlayerScripts > Folder **SoSClient** |
 | `default.project.json` | Rojo project file (only if you use Rojo) | not copied |
 | `tests/strength.spec.luau`, `tests/mission.spec.luau` | Tests for Strength and Mission, run outside Roblox | not copied |
@@ -382,6 +383,11 @@ muted: late-afternoon sun, grey-lavender fog, about 20% less colour, dust motes
 and falling leaves.
 
 - The packs live in **ServerStorage > SoSAssets > Packs**. Nothing in them is changed.
+- The ground (islands, paths and the hills round the edge) is smooth **Terrain**, one solid
+  piece with no seams to fall through. Each piece is drawn from an invisible
+  `GroundShape` part in its area, so rebuilding an area redraws only its ground.
+  To shape the ground by hand, use the Terrain Editor (**Home > Editor**, or the
+  **Terrain** tab).
 - **ServerStorage > SoSTools > ForestBuilder** (a copy of `tools/ForestBuilder.luau`)
   builds `workspace.SoSPlanet`. To rebuild everything, run this in the command bar
   (View > Command Bar), in Edit mode:
@@ -416,7 +422,8 @@ and falling leaves.
 | Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
 | Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
 | Cliffside | north-west | Stone terraces stepping up a cliff to the top terrace (Breezy's finish), a high ridge behind |
-| Cliff Hollow | Cliffside's east end, by the Hollow Tree | The cliff's tallest buttress, with a wooden door at its foot (walk in to go inside) and a second door high on its far side, which you come out of onto a stone ledge along the cliff to the upper terraces |
+| Cliff Hollow | Cliffside's east end, by the Hollow Tree | The cliff's tallest buttress, with a wooden door at its foot (walk in to go inside) and a second door high on its side. You come out onto a stone ledge with capsule 5 on it: you can see it glowing from Breezy's terrace below, but the only way up is through the cliff. From the ledge a one-way zipline carries you back down to Breezy |
+| Shroom Hop | over the goo north of the Vault Clearing | A winding path of eight bouncy mushroom caps from a stump at the glade's north edge to one big mushroom with capsule 10. Each cap bounces you up; steer in the air to land on the next |
 | Mossy Crossing | centre | A small mossy knoll with a big old tree where five paths meet |
 | Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached only along the bank from the Mushroom Shelf. The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
 | The Canopy | the treetops, highest | The Hollow Tree's leafy crown, thick enough to walk on, with a patch of glowberry bushes. Reached from the door at the top of the climb inside, or by the Breeze Lift |
@@ -466,15 +473,17 @@ a normal tree, rock and hill.
 - **Inside the Cliff** (the door at the Cliff Hollow's foot): in the dark (you carry a
   little lantern) crystal ledges climb round the walls over a pool of goo, a stone
   platform glides across the middle, and a stone lift carries you up to the door at
-  the top, which lets you out onto the stone ledge high on the cliff. The door you
+  the top, which lets you out onto the stone ledge high on the cliff (capsule 5 and
+  the zipline down are there). The door you
   came in by takes you back to the foot.
 - **Inside the Hollow Tree** (the little door between two roots): much roomier than
   the trunk looks. Climb fungus steps, a rope and a wall-bounce gap (between the
   wall and a flat bark panel) up the inside to the top ledge, where capsule 6 waits by
   the door out onto The Canopy.
 - **The Burrow** (the hidden door in the hill in The Roots): one round, dark room
-  with hanging roots and glowing mushrooms. The Echo Stones are in the middle; win
-  them and capsule 7 appears in the middle of the ring. The same door takes you out.
+  with hanging roots and glowing mushrooms. The glowing hum stone is in the middle,
+  with five coloured Echo Stones round it; win and capsule 7 appears over the hum
+  stone. The only way out is the same door you came in by.
 
 ### Where the capsules are
 
@@ -484,12 +493,12 @@ a normal tree, rock and hill.
 | 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
 | 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
 | 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Talk to them (F), pick a Glowberry from the glowberry patch on The Canopy (F), bring it back and talk to them again to trade |
-| 5 | Crystal Capsule | Inside the Cliff | On the last ledge, just before the high door out |
+| 5 | Ledge Capsule | Cliffside | On the ledge outside the cliff's high door. Seen from below; reached only through Inside the Cliff |
 | 6 | Hollow Capsule | Inside the Hollow Tree | At the very top of the climb inside, by the door out to The Canopy |
-| 7 | Echo Capsule | The Burrow | Win the Echo Stones and it appears in the middle of the ring |
+| 7 | Echo Capsule | The Burrow | Win the Echo Stones and it appears over the hum stone in the middle |
 | 8 | Breezy Capsule | Cliffside, top terrace | Beat Breezy in the race up the terraces and it appears by the finish |
 | 9 | Peekaboo Capsule | Vault Clearing | The Peeper waits on the path into the glade. Talk to it (F) and it starts hide-and-seek: find it three times as it hides behind bushes and press F each time, then it puts the capsule back in the hollow log |
-| 10 | Crown Capsule | The Canopy | On the lone crown branch beyond the Canopy's leaves: slow fall to it |
+| 10 | Shroom Capsule | Shroom Hop | On the big mushroom at the end of the bouncy caps |
 
 Suggested re-hunt order: 1, 2, 9, 3, 6, 10, 4, 8, 5, 7 (the Glowberry for
 capsule 4 grows on The Canopy). Capsules 7, 8 and 9 stay hidden until you win
@@ -503,7 +512,7 @@ Two, and each one is how you earn a capsule. Each also gives an achievement
 | Challenge | Where | What you do |
 |---|---|---|
 | Breezy's Race | Cliffside, first terrace | Talk to Breezy the wind sprite (F). After a 3-2-1 count, beat it to the top terrace (it takes 34 s). Win and capsule 8 appears by the finish. The first win also gives you a Breeze Lift there: ride it up, then slow-fall across to The Canopy |
-| Echo Stones | The Burrow | Step on the hum stone by the door, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over. Win and capsule 7 appears in the middle |
+| Echo Stones | The Burrow | Step on the glowing hum stone in the middle, then on the five coloured stones in the order they light up and sing (each has its own colour and note); 3 rounds. Step back on the hum stone to start over. Win and capsule 7 appears over the hum stone |
 
 ### Passwords to try
 
