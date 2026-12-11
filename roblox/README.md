@@ -66,10 +66,10 @@ What each one does:
 - **ConnectionTest**: when you press Play, it calls `/health` and prints in the Output window whether the API is reachable.
 - **VaultUI**: every mission screen: welcome (participant code), briefing, "all 10 home", vault (timer, password box, live meter), the wave banner and vault status bar, the outcome, the debrief and the end screen. Restyle it later with your designs; keep the remote calls.
 - **Movement**: the mission's world rules (water, goo, updrafts, bouncy mushrooms, fall resets, standing still on cards). The moves themselves come from the Roblox Platformer template (see below). Without the template, Movement falls back to its own springy movement: double jump with a flip, roll (Shift), long jump (jump while rolling), air dash (Shift in the air), bouncy mushrooms, updrafts, springy run and landing animations, and putting you back where you stood if you fall off the planet or into water or goo.
-- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the Root Tunnels, the moving stone platforms, the little lantern in dark places, and draining the goo once the Vault is secured.
-- **ChallengeService** and **CapsuleGate**: the creatures and the capsules they guard: the Fuzzling trade (capsule 4), the Peeper's hide-and-seek (capsule 9) and the Batlings in the Root Tunnels, with their idle bobbing and hopping.
-- **Dialogue** and **DialogueUI**: talking to characters, Animal Crossing style. Walk up to a character and press **F** (the "Talk" prompt). The lines type out in a box at the bottom of the screen with a little voice blip; press F, Space or click to go on. You stand still while the box is open. Every character that matters uses this: the Fuzzlings, the Peeper, Nutkin, and later Elder Rowan and the fun-fact critters.
-- **SideChallengeService**: the 8 optional side challenges (timers, lanterns and glow-blooms that light as you pass, Breezy the wind sprite and its Breeze Lift, Echo Stones, spinning logs, sinking lily pads and rolling pinecones) and their achievements and best times.
+- **ForestService** and **ForestHUD**: the forest's rules and screen bits: the 3 goo shields, the glowing altar checkpoints, doors into the Burrow, the Hollow Tree and the Cliff, the moving stone platforms, the little lantern in dark places, and draining the goo once the Vault is secured.
+- **ChallengeService** and **CapsuleGate**: the creatures and the capsules they guard: the Fuzzling trade (capsule 4), and the Peeper's hide-and-seek (capsule 9), with their idle bobbing and hopping.
+- **Dialogue** and **DialogueUI**: talking to characters, Animal Crossing style. Walk up to a character and press **F** (the "Talk" prompt). The lines type out in a box at the bottom of the screen with a little voice blip; press F, Space or click to go on. You stand still while the box is open. Every character that matters uses this: the Fuzzlings, the Peeper, Breezy, and later Elder Rowan and the fun-fact critters.
+- **SideChallengeService**: the two side challenges, Breezy's Race (Breezy the wind sprite and its Breeze Lift) and the Echo Stones. Winning one makes its capsule appear (8 and 7), and gives an achievement.
 - **HuntHUD**: the capsule counter in the bottom-left corner, the short messages at the top, the capsules bobbing in place, and the picked-up capsules following you as little glowing orbs.
 
 ---
@@ -319,7 +319,7 @@ The moves work like Roblox's Platformer template, with a springy, bouncy feel. Y
 | Long jump: low and very far | Shift, then Space while rolling | X, then A | Dash, then Jump |
 | Air dash: a straight burst in the air | Shift in the air | X in the air | Dash in the air |
 | Slow fall: drift down gently | Hold Space while falling | Hold A | Hold Jump |
-| Wall bounce: kick off a wall, up and away | Jump at a wall, then Space again while touching it (in a chimney, tap Space each time you reach a wall) | A | Jump |
+| Wall bounce: kick off a wall, up and away | Jump at a wall, then Space again while touching it (in a narrow gap, tap Space each time you reach a wall) | A | Jump |
 
 One double jump and one air dash per jump; landing gives them back, and so does an updraft. A jump still works a moment after you walk off a ledge, and a jump pressed just before landing still happens. **Pink-spotted bouncy mushrooms** throw you high into the air. **Goo** (the purple glowing liquid in the cave) and the pond water put you back where you last stood.
 
@@ -393,10 +393,10 @@ and falling leaves.
   One area can be rebuilt on its own too, for example `.landing()`, `.roots()`,
   `.lanternWalk()`, `.mushroomShelf()`, `.cliffside()`, `.hollowTree()` (also The
   Canopy and the climb inside it), `.theRock()` (the Cliff Hollow), `.crossing()`, `.vaultClearing()`,
-  `.interiors()` (the Root Tunnels), `.edge()` or `.lighting()`.
+  `.interiors()` (the Burrow), `.edge()` or `.lighting()`.
   `.refreshCheckpoints()` swaps every checkpoint for a fresh altar in place.
 - `SoSPlanet.Markers` holds invisible parts: `Spawn`, `Vault`, `Capsule1` to
-  `Capsule10`, and the Root Tunnels' door arrivals (`TunnelIn`, `TunnelOut`). Moving a marker moves that capsule or arrival.
+  `Capsule10`, and the door arrivals (`TunnelIn`/`TunnelOut`, `HollowIn`/`HollowOut`/`HollowBack`, `RockIn`/`RockOut`/`RockBack`). Moving a marker moves that capsule or arrival.
 - Gameplay hangs on tags, not models (**ForestService** runs them):
   - `SoSGoo` (attribute `Top`): touching goo uses one of your **3 shields** (top-left)
     and puts you back where you last stood. With no shields left you are beamed to
@@ -412,14 +412,14 @@ and falling leaves.
 | Area | Where | What it is |
 |---|---|---|
 | Landing Ledge | south | Your ship, the start |
-| The Roots | south-east, lowest | Easy hops between root islands, the clean spring, and Root Hill: a hill bound in giant roots with the cave mouth of the Root Tunnels. Glowing cracks on little islets mark where the tunnels run under the goo toward the Vault Clearing |
+| The Roots | south-east, lowest | Easy hops between root islands, the clean spring, and a small grassy hill with a little wooden door hidden in its side (behind a bush and hanging roots): the way into the Burrow |
 | Lantern Walk | west | Rope bridges between three giant trunks, lit by hanging lanterns |
 | Mushroom Shelf | north-east | Shelf mushrooms spiralling up a huge trunk, the Fuzzling camp halfway |
-| Cliffside | north-west | Stone terraces stepping up a cliff, the chimney, a high ridge behind |
-| Cliff Hollow | Cliffside's east end, by the Hollow Tree | The cliff's tallest buttress, hollow inside. A wooden door at its foot leads in; a door high on its far side opens onto a stone ledge along the cliff to the upper terraces |
-| Mossy Crossing | centre | A grassy clearing with a big old tree, one stop in the web like any other |
-| Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached only along the bank from the Mushroom Shelf (or up through the Root Tunnels' burrow). The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
-| The Canopy | the treetops, highest | On top of the Hollow Tree, a branch bridge to the Mushroom Shelf's canopy |
+| Cliffside | north-west | Stone terraces stepping up a cliff to the top terrace (Breezy's finish), a high ridge behind |
+| Cliff Hollow | Cliffside's east end, by the Hollow Tree | The cliff's tallest buttress, with a wooden door at its foot (walk in to go inside) and a second door high on its far side, which you come out of onto a stone ledge along the cliff to the upper terraces |
+| Mossy Crossing | centre | A small mossy knoll with a big old tree where five paths meet |
+| Vault Clearing | east edge, hidden | A misty glade behind a gate of two huge dark trunks, reached only along the bank from the Mushroom Shelf. The Vault stands in a ring of rune stones, shaded by low canopies, with fireflies and glowing mushrooms |
+| The Canopy | the treetops, highest | The Hollow Tree's leafy crown, thick enough to walk on, with a patch of glowberry bushes. Reached from the door at the top of the climb inside, or by the Breeze Lift |
 
 The forest is a **web**: there is no single middle, and every area joins two to four
 neighbours by real ground (the **Forest Paths**, `.links()`). Each link is a long grassy
@@ -429,10 +429,10 @@ trees, rocks and plants along it. The goo only fills the hollows between.
 | Area | Joins |
 |---|---|
 | Landing Ledge | The Roots, Lantern Walk, Mossy Crossing |
-| The Roots | Landing Ledge, Mossy Crossing, Mushroom Shelf (and the Root Tunnels to the Vault Clearing) |
+| The Roots | Landing Ledge, Mossy Crossing, Mushroom Shelf (and the Burrow) |
 | Lantern Walk | Landing Ledge, Mossy Crossing, Cliffside |
 | Cliffside / Cliff Hollow | Lantern Walk, Mossy Crossing, Hollow Tree |
-| Hollow Tree | Mossy Crossing, Cliff Hollow, Mushroom Shelf (and The Canopy above) |
+| Hollow Tree | Mossy Crossing, Cliff Hollow, Mushroom Shelf (and The Canopy above, through the climb inside) |
 | Mushroom Shelf | The Roots, Hollow Tree, Vault Clearing |
 | Vault Clearing | Mushroom Shelf only (plus the tunnel burrow) |
 
@@ -444,8 +444,8 @@ only where they block nothing), so you can't see across the forest. There are no
 wall rises behind Cliffside, a wall of tall trunks stands on top, and their crowns,
 with a dozen tall trees inside the forest, close the canopy overhead so only small
 patches of sky show (about two thirds of the sky is covered). It is built just outside
-whatever already exists, so it never covers a ledge or a challenge, and the Canopy deck,
-the Stargazer Nook and the top of the Breeze Lift still see open sky. The light is
+whatever already exists, so it never covers a ledge or a challenge, and The Canopy
+and the top of the Breeze Lift still see open sky. The light is
 cozy and slightly muted, with soft light shafts through the gaps.
 
 **Solid cliffs.** Every stone terrace, ledge and column is one solid rock with a flat
@@ -460,18 +460,21 @@ little mushrooms) and the lily pads are gone, and the builder no longer adds the
 (`TIDY = true` near the top of the builder). Landmarks, trees, rocks and everything
 you play with are kept, so you can model and dress areas by hand.
 
-Secret interiors:
-- **Inside the Cliff**: walk in through the door at the Cliff Hollow's foot. In the dark (you
-  carry a little lantern) crystal ledges climb round the walls over a pool of goo, a
-  stone platform glides across the middle, and a stone lift carries you up to the
-  high door, which opens onto a stone ledge along the cliff to the fifth terrace.
-- **Inside the Hollow Tree**: the trunk really is hollow. Walk in through the gap in
-  the roots and climb fungus steps, a rope and a wall-bounce gap (between the trunk
-  wall and a flat bark panel) up the inside, then step out at the top onto the
-  Canopy's wooden deck.
-- **Root Tunnels** (through the cave mouth in Root Hill): dark, you carry a little lantern. Five round
-  rooms joined by wide tunnels, two goo puddles with stepping stones, a side pocket
-  with capsule 7 and the Echo Stones room; out through a burrow inside the Vault Clearing.
+Secret rooms. You walk into a door and the screen fades, then you are in a room
+built far off the map; a door in the room takes you back out. The outsides are just
+a normal tree, rock and hill.
+- **Inside the Cliff** (the door at the Cliff Hollow's foot): in the dark (you carry a
+  little lantern) crystal ledges climb round the walls over a pool of goo, a stone
+  platform glides across the middle, and a stone lift carries you up to the door at
+  the top, which lets you out onto the stone ledge high on the cliff. The door you
+  came in by takes you back to the foot.
+- **Inside the Hollow Tree** (the little door between two roots): much roomier than
+  the trunk looks. Climb fungus steps, a rope and a wall-bounce gap (between the
+  wall and a flat bark panel) up the inside to the top ledge, where capsule 6 waits by
+  the door out onto The Canopy.
+- **The Burrow** (the hidden door in the hill in The Roots): one round, dark room
+  with hanging roots and glowing mushrooms. The Echo Stones are in the middle; win
+  them and capsule 7 appears in the middle of the ring. The same door takes you out.
 
 ### Where the capsules are
 
@@ -480,34 +483,27 @@ Secret interiors:
 | 1 | Ship Capsule | Landing Ledge | By the ship's leg, next to where you start |
 | 2 | Spring Capsule | The Roots | On the spring island. The last gap is wide: double jump |
 | 3 | Lantern Capsule | Lantern Walk | Hanging on a lantern beside the second bridge. Dash off the bridge to grab it; a stump below catches a miss |
-| 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Talk to them (F), pick a Glowberry from the bush on The Canopy (F), bring it back and talk to them again to trade |
+| 4 | Fuzzling Capsule | Mushroom Shelf | The Fuzzlings hug it at their camp halfway up. Talk to them (F), pick a Glowberry from the glowberry patch on The Canopy (F), bring it back and talk to them again to trade |
 | 5 | Crystal Capsule | Inside the Cliff | On the last ledge, just before the high door out |
-| 6 | Hollow Capsule | Inside the Hollow Tree | On a side ledge about halfway up: double jump straight up from the step below it |
-| 7 | Tunnel Capsule | Root Tunnels | In a side pocket, past the first goo puddle |
-| 8 | Chimney Capsule | Cliffside | In the nook on top of the left chimney trunk: wall-bounce up between the two flat bark walls |
+| 6 | Hollow Capsule | Inside the Hollow Tree | At the very top of the climb inside, by the door out to The Canopy |
+| 7 | Echo Capsule | The Burrow | Win the Echo Stones and it appears in the middle of the ring |
+| 8 | Breezy Capsule | Cliffside, top terrace | Beat Breezy in the race up the terraces and it appears by the finish |
 | 9 | Peekaboo Capsule | Vault Clearing | The Peeper waits on the path into the glade. Talk to it (F) and it starts hide-and-seek: find it three times as it hides behind bushes and press F each time, then it puts the capsule back in the hollow log |
 | 10 | Crown Capsule | The Canopy | On the lone crown branch beyond the Canopy's leaves: slow fall to it |
 
 Suggested re-hunt order: 1, 2, 9, 3, 6, 10, 4, 8, 5, 7 (the Glowberry for
-capsule 4 grows on The Canopy). Little Batlings swoop through the Root Tunnels
-before capsule 7: bumping one knocks you back, it never hurts.
+capsule 4 grows on The Canopy). Capsules 7, 8 and 9 stay hidden until you win
+their challenge.
 
 ### Side challenges
 
-Eight optional extras, one near each area. Each gives an achievement; the timed
-ones keep your best time (player attributes `Side_<id>` and `SideBest_<id>`).
-Most start on a glowing gold pad; the clock starts when you step off. The Breeze Race starts by talking to Breezy (F).
+Two, and each one is how you earn a capsule. Each also gives an achievement
+(player attribute `Side_<id>`); the race keeps your best time (`SideBest_<id>`).
 
 | Challenge | Where | What you do |
 |---|---|---|
-| Lantern Run | Lantern Walk, first deck | Run the two rope bridges to the third deck in 22 s. The 6 lanterns on posts along them light up as you pass |
-| Goo Hop | Stumps east from The Roots | Over 2 spinning logs and 3 lily pads that sink while you stand on them |
-| Canopy Ring | The leaf platforms round The Canopy's edge | Round all 10 platforms by rope bridge and back, in 45 s. A closed glow-bloom on each platform opens as you pass |
-| Shroom Spiral | An island east of the Mushroom Shelf | Bounce up 7 mushroom caps to the lookout |
-| Echo Stones | The big round room in the Root Tunnels | Step on the hum stone in the middle, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over |
-| Breeze Race | Cliffside, first terrace | Talk to Breezy the wind sprite (F). After a 3-2-1 count, beat it to the top terrace (it takes 34 s). Win once and a Breeze Lift swirls on the top terrace for you: ride it up, then slow-fall across to The Canopy |
-| Pinecone Tumble | A slope south from the Mossy Crossing | Climb up to Nutkin the squirrel while it throws pinecones down at you. It hops for joy when you reach it; press F to talk to it |
-| Stargazer Nook | Hidden: up from the north side of the Canopy Ring | Branch steps hidden in the leaves climb to a bench and a telescope |
+| Breezy's Race | Cliffside, first terrace | Talk to Breezy the wind sprite (F). After a 3-2-1 count, beat it to the top terrace (it takes 34 s). Win and capsule 8 appears by the finish. The first win also gives you a Breeze Lift there: ride it up, then slow-fall across to The Canopy |
+| Echo Stones | The Burrow | Step on the hum stone by the door, then on the ring of stones in the order they light up; 3 rounds. Step off and back on the hum stone to start over. Win and capsule 7 appears in the middle |
 
 ### Passwords to try
 

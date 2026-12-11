@@ -6,8 +6,8 @@
 	  - 3 shields in the top-left: the immunity charges against the Glitch Goo
 	  - a soft fade to black when walking through a door or being beamed back
 	  - a short note when a checkpoint altar lights up
-	  - a little lantern on the Sentinel in dark places (the Root Tunnels and
-	    inside the Cliff: invisible boxes tagged "SoSDark")
+	  - a little lantern on the Sentinel in dark places (the Burrow, inside
+	    the Cliff and the Hollow Tree: invisible boxes tagged "SoSDark")
 	  - side challenge timers, the 3-2-1 count before Breezy's race, and the
 	    Breeze Lift (a wind column at the top of Cliffside) once you have won it
 ]]

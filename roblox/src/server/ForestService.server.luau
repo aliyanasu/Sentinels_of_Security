@@ -29,7 +29,7 @@
 	  "arrive"     { cframe, dark, area? }  moved through a door or beamed back
 	  "beam"       { cframe, area }         no shields left: beamed to a checkpoint
 	  "note"       { text }                 a short message (ChallengeService)
-	  "knock"      { velocity }             bumped by a Batling (ChallengeService)
+	  "knock"      { velocity }             a push back (nothing sends it now)
 	ForestEvent (client -> server): "goo"
 ]]
 

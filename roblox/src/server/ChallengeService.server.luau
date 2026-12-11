@@ -5,21 +5,18 @@
 	The capsule challenges that need more than a jump:
 	  Fuzzling trade (capsule 4)  Shy Fuzzlings hug the capsule at their camp on the
 	                              Mushroom Shelf. Talk to them, pick a Glowberry from
-	                              the bush on The Canopy, bring it back and talk to
-	                              them again: they trade.
+	                              the glowberry patch on The Canopy, bring it back and
+	                              talk to them again: they trade.
 	  The Peeper (capsule 9)      The Peeper waits in the Vault Clearing with the
 	                              capsule. Talk to it and it starts hide-and-seek:
 	                              find it at three hiding spots (press F when you do),
 	                              then it puts the capsule back in the log.
-	  Batlings                    Little bats swoop through the Root Tunnels by the
-	                              side pocket. Bumping one knocks you back. They
-	                              never hurt.
 	Every creature has a soft idle: a breathing bob, a gentle sway and a small hop
 	now and then. You talk to them with F (Dialogue.luau): the lines show in the
 	box at the bottom of the screen, and the creature bounces and faces you.
 
-	Uses markers from tools/ForestBuilder.luau (Capsule4, PeeperSpot1-3,
-	Batling1-3) and the Canopy's GlowberryBush. CapsuleGate holds capsules 4 and 9
+	Uses markers from tools/ForestBuilder.luau (Capsule4, PeeperSpot1-3) and the
+	Canopy's GlowberryBush models. CapsuleGate holds capsules 4 and 9
 	back until these challenges open them.
 ]]
 
@@ -208,8 +205,6 @@ type PlayerState = {
 	traded: boolean,
 	peeperStep: number, -- 0 not started, 1-3 hiding at that spot, 4 done
 	berryPart: BasePart?,
-	batNoteShown: boolean,
-	lastBump: number,
 	peeperBusy: boolean,
 }
 
@@ -218,7 +213,7 @@ local states: { [Player]: PlayerState } = {}
 local function stateOf(player: Player): PlayerState
 	local s = states[player]
 	if not s then
-		s = { berry = false, traded = false, peeperStep = 0, berryPart = nil, batNoteShown = false, lastBump = 0, peeperBusy = false }
+		s = { berry = false, traded = false, peeperStep = 0, berryPart = nil, peeperBusy = false }
 		states[player] = s
 	end
 	return s
@@ -249,7 +244,6 @@ if camp then
 	end
 end
 
-local bush = planet:FindFirstChild("GlowberryBush", true) :: PVInstance?
 local BERRY = Color3.fromRGB(236, 176, 150)
 
 local function setBerry(player: Player, s: PlayerState, on: boolean)
@@ -350,10 +344,13 @@ if #fuzzlings > 0 then
 		Dialogue.prompt(talkPart, "Fuzzlings", "Talk", talkFuzzlings)
 	end
 end
-if bush then
-	local part: BasePart? = if bush:IsA("BasePart") then bush elseif bush:IsA("Model") then (bush.PrimaryPart or bush:FindFirstChildWhichIsA("BasePart", true)) else nil
-	if part then
-		Dialogue.prompt(part, "Glowberry Bush", "Pick a Glowberry", pickBerry)
+-- Every bush in the glowberry patch can be picked.
+for _, bush in planet:GetDescendants() do
+	if bush.Name == "GlowberryBush" and bush:IsDescendantOf(workspace) then
+		local part: BasePart? = if bush:IsA("BasePart") then bush elseif bush:IsA("Model") then (bush.PrimaryPart or bush:FindFirstChildWhichIsA("BasePart", true)) else nil
+		if part then
+			Dialogue.prompt(part, "Glowberry Bush", "Pick a Glowberry", pickBerry)
+		end
 	end
 end
 
@@ -484,84 +481,6 @@ local function resetPeeper(s: PlayerState)
 end
 
 ---------------------------------------------------------------------------
--- Batlings (Root Tunnels)
----------------------------------------------------------------------------
-
-type Bat = { model: Model, center: Vector3, radius: number, speed: number, phase: number, wings: { BasePart }, wingOffsets: { CFrame }, body: BasePart, pos: Vector3 }
-local bats: { Bat } = {}
-local BAT = Color3.fromRGB(60, 52, 72)
-
-local function buildBat(center: Vector3): Bat
-	local m = Instance.new("Model")
-	m.Name = "Batling"
-	local base = CFrame.new(center)
-	local body = ball(m, 1.3, base, BAT, "Body")
-	ball(m, 0.32, base * CFrame.new(-0.28, 0.15, -0.56), Color3.fromRGB(255, 220, 160), "Eye", true)
-	ball(m, 0.32, base * CFrame.new(0.28, 0.15, -0.56), Color3.fromRGB(255, 220, 160), "Eye", true)
-	local wings, offsets = {}, {}
-	for s = -1, 1, 2 do
-		block(m, Vector3.new(0.35, 0.8, 0.25), base * CFrame.new(s * 0.35, 0.8, 0) * CFrame.Angles(0, 0, math.rad(-s * 18)), BAT, "Ear")
-		local off = CFrame.new(s * 1.1, 0.1, 0.1)
-		local w = block(m, Vector3.new(1.6, 0.12, 0.9), base * off, Color3.fromRGB(84, 70, 100), "Wing")
-		table.insert(wings, w)
-		table.insert(offsets, off)
-	end
-	m.PrimaryPart = body
-	m.Parent = creatureFolder
-	return { model = m, center = center, radius = 4, speed = rng:NextNumber(1.4, 2), phase = rng:NextNumber(0, 6), wings = wings, wingOffsets = offsets, body = body, pos = center }
-end
-
-for i = 1, 3 do
-	local p = markerPos("Batling" .. i)
-	if p then
-		table.insert(bats, buildBat(p))
-	end
-end
-
-RunService.Heartbeat:Connect(function()
-	local t = os.clock()
-	for _, b in bats do
-		local a = (t + b.phase) * b.speed
-		local p = b.center + Vector3.new(math.cos(a) * b.radius, math.sin(a * 2) * 1.2, math.sin(a) * b.radius * 0.7)
-		local vel = Vector3.new(-math.sin(a), 0, math.cos(a) * 0.7)
-		local cf = CFrame.lookAt(p, p + vel)
-		b.pos = p
-		local flap = math.sin(t * 22 + b.phase) * math.rad(35)
-		for i, w in b.wings do
-			local s = if i == 1 then -1 else 1
-			w.CFrame = cf * b.wingOffsets[i] * CFrame.Angles(0, 0, s * flap)
-		end
-		-- Move the rest of the bat (body, eyes, ears) with the body.
-		local old = b.body.CFrame
-		for _, d in b.model:GetChildren() do
-			if d:IsA("BasePart") and d.Name ~= "Wing" then
-				d.CFrame = cf * old:ToObjectSpace(d.CFrame)
-			end
-		end
-	end
-end)
-
-local function checkBats(player: Player, s: PlayerState, pos: Vector3, t: number)
-	if t - s.lastBump < 1 then
-		return
-	end
-	for _, b in bats do
-		local d = pos - b.pos
-		if d.Magnitude < 3.4 then
-			s.lastBump = t
-			local away = Vector3.new(d.X, 0, d.Z)
-			away = if away.Magnitude > 0.1 then away.Unit else Vector3.new(1, 0, 0)
-			ForestEvent:FireClient(player, "knock", { velocity = away * 38 + Vector3.new(0, 22, 0) })
-			if not s.batNoteShown then
-				s.batNoteShown = true
-				note(player, "A Batling bumped you! They never hurt, but time your way past.")
-			end
-			return
-		end
-	end
-end
-
----------------------------------------------------------------------------
 -- Players
 ---------------------------------------------------------------------------
 
@@ -589,7 +508,6 @@ RunService.Heartbeat:Connect(function(dt)
 		return
 	end
 	acc = 0
-	local t = os.clock()
 	for _, player in Players:GetPlayers() do
 		local root = rootOf(player)
 		if root then
@@ -597,8 +515,6 @@ RunService.Heartbeat:Connect(function(dt)
 			if s.berry and not s.berryPart then
 				setBerry(player, s, true) -- the avatar respawned: give the berry back
 			end
-			local pos = root.Position
-			checkBats(player, s, pos, t)
 		end
 	end
 end)

@@ -4,16 +4,20 @@
 
 	Some capsules are held back by a challenge until the player wins it:
 	  4  the Fuzzlings hug it until they get a Glowberry
-	  9  the Peeper has it until it is found three times (it stays hidden till then)
+	  7  appears in the middle of the Burrow when you win the Echo Stones
+	  8  appears on the top terrace when you beat Breezy up Cliffside
+	  9  the Peeper has it until it is found three times
+	7, 8 and 9 stay hidden until they open.
 
 	HuntService only lets a player pick up a capsule this gate says is open, and
-	only shows a hidden one once it opens. ChallengeService opens them.
+	only shows a hidden one once it opens. ChallengeService opens 4 and 9,
+	SideChallengeService opens 7 and 8.
 ]]
 
 local Gate = {}
 
-Gate.LOCKED = { [4] = "Fuzzlings", [9] = "Peeper" } :: { [number]: string }
-Gate.HIDDEN = { [9] = true } :: { [number]: boolean }
+Gate.LOCKED = { [4] = "Fuzzlings", [7] = "EchoStones", [8] = "BreezeRace", [9] = "Peeper" } :: { [number]: string }
+Gate.HIDDEN = { [7] = true, [8] = true, [9] = true } :: { [number]: boolean }
 
 -- Fired with (player, index) when a capsule opens, and (player) when a hunt restarts.
 Gate.Opened = Instance.new("BindableEvent")

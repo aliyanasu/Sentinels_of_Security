@@ -16,7 +16,7 @@
 
 	A speaker is { name, color, pitch }. A line is a string, said by the
 	speaker, or { who = "You", text = "..." } for something the player says.
-	Use this for every character that matters (Fuzzlings, the Peeper, Nutkin,
+	Use this for every character that matters (Fuzzlings, the Peeper, Breezy,
 	Elder Rowan, the fun-fact critters): no speech bubbles over heads.
 ]]
 
